@@ -1,6 +1,6 @@
 # Laravel Package Starter
 
-Шаблон Composer-пакета для PHP 8.4 и Laravel 13. Провайдер на Spatie Laravel Package Tools подхватывается через Laravel package discovery, подключает конфигурацию и позволяет опубликовать её в приложении. Workbench показывает значение из конфигурации на отдельной странице.
+Шаблон Composer-пакета для PHP 8.3 и Laravel 13. Провайдер на Spatie Laravel Package Tools подхватывается через Laravel package discovery, подключает конфигурацию и позволяет опубликовать её в приложении. Workbench показывает значение из конфигурации на отдельной странице.
 
 ## Новый пакет из шаблона
 
@@ -16,7 +16,7 @@ php configure.php acme/laravel-catalog 'Acme\Catalog' CatalogServiceProvider
 
 ## Разработка
 
-Выполняйте команды из корня пакета в окружении с PHP 8.4+ и Composer 2. При разработке в Docker установку и проверки запускайте внутри PHP-контейнера, в который смонтирован checkout.
+Выполняйте команды из корня пакета в окружении с PHP 8.3+ и Composer 2. При разработке в Docker установку и проверки запускайте внутри PHP-контейнера, в который смонтирован checkout.
 
 ```bash
 composer install
