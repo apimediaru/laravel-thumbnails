@@ -1,5 +1,6 @@
 <?php
 
+use ApiMedia\Thumbnails\Format;
 use Illuminate\Contracts\Console\Kernel as ConsoleKernel;
 use Illuminate\Contracts\Http\Kernel;
 use Illuminate\Http\Request;
@@ -15,6 +16,7 @@ restore_exception_handler();
 $image = imagecreatetruecolor(400, 150);
 imagefill($image, 0, 0, 0x1166CC);
 $source = tempnam(sys_get_temp_dir(), 'archive-cover');
+$watermark = tempnam(sys_get_temp_dir(), 'archive-logo');
 try {
     imagepng($image, $source);
     Route::get('/article', fn () => Blade::render('<img src="{{ thumb($cover, \'w=200&h=300&zc=T&aoe=1\') }}">', ['cover' => $source]));
@@ -28,6 +30,26 @@ try {
     if ($response->getContent() !== '<img src="'.e($expected).'">' || array_slice(getimagesizefromstring($bytes), 0, 3) !== [200, 300, IMAGETYPE_WEBP]) {
         throw new RuntimeException('The consumer did not render the expected WebP URL.');
     }
+    config(['thumbnails.watermarks' => ['brand' => $watermark]]);
+    $marked = thumb($source)->width(4)->watermark('brand')->format(Format::Png);
+    $logo = imagecreatetruecolor(1, 1);
+    $previous = null;
+    foreach ([0xFF0000, 0x00FF00] as $color) {
+        imagefill($logo, 0, 0, $color);
+        imagepng($logo, $watermark, 0);
+        touch($watermark, 1700000000);
+        $url = $marked->url();
+        if ($url === null || $url === $previous) {
+            throw new RuntimeException('Replacing the registered logo must change the variant.');
+        }
+        $bytes = Storage::disk('public')->get('thumbnails/'.basename($url));
+        $decoded = imagecreatefromstring($bytes);
+        if (imagecolorat($decoded, imagesx($decoded) - 1, imagesy($decoded) - 1) !== $color) {
+            throw new RuntimeException('The published file contains the wrong watermark.');
+        }
+        $previous = $url;
+    }
 } finally {
     unlink($source);
+    unlink($watermark);
 }
