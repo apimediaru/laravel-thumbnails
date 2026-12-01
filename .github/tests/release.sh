@@ -62,6 +62,8 @@ foreach (["/cached.svg", "/provider.svg", null] as $i => $expected) {
 }
 ' "$package"
 
+php "$scripts_dir/consumer-blade.php"
+
 php artisan config:clear
 composer require 'spatie/laravel-medialibrary:^11' --update-no-dev --prefer-dist --no-interaction --no-progress
 php "$scripts_dir/consumer-media.php"
