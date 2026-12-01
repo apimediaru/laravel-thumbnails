@@ -6,7 +6,7 @@ tmp=$(mktemp -d)
 server=''
 stop_server() {
     if [[ -n "$server" ]]; then
-        kill "$server" 2>/dev/null || true
+        kill -- -"$server" 2>/dev/null || true
         wait "$server" 2>/dev/null || true
         server=''
     fi
@@ -22,7 +22,7 @@ cleanup() {
 trap cleanup EXIT
 base_url=http://127.0.0.1:8000
 start_server() {
-    php -S 127.0.0.1:8000 -t public public/index.php > "$tmp/server.log" 2>&1 &
+    setsid env PHP_CLI_SERVER_WORKERS=4 php -S 127.0.0.1:8000 -t public public/index.php > "$tmp/server.log" 2>&1 &
     server=$!
     curl --fail --silent --show-error --retry 10 --retry-connrefused --retry-delay 1 --max-time 10 --output /dev/null "$base_url/up"
 }
@@ -121,6 +121,24 @@ done
 grep -Eiq '^Content-Type: image/webp[[:space:]]*$' "$tmp/headers"
 expect_status 429 "$public_query"
 grep -Eiq '^Retry-After: [1-9][0-9]*[[:space:]]*$' "$tmp/headers"
+# Concurrent requests from the same guest share the file-backed limiter.
+php artisan cache:clear
+pids=()
+for i in {1..8}; do
+    curl --silent --show-error --max-time 10 --dump-header "$tmp/headers-$i" --output "$tmp/body-$i" \
+        --write-out '%{http_code}' "$base_url/thumbnails?$public_query" > "$tmp/code-$i" &
+    pids+=("$!")
+done
+for pid in "${pids[@]}"; do wait "$pid"; done
+admitted=0
+for i in {1..8}; do
+    case "$(cat "$tmp/code-$i")" in
+        200) cmp "$tmp/public.webp" "$tmp/body-$i"; admitted=$((admitted + 1)) ;;
+        429) grep -Eiq '^Retry-After: [1-9][0-9]*[[:space:]]*$' "$tmp/headers-$i" ;;
+        *) echo "Unexpected status $(cat "$tmp/code-$i") in concurrent request $i" >&2; exit 1 ;;
+    esac
+done
+test "$admitted" = 3
 stop_server
 php artisan cache:clear
 
