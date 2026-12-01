@@ -6,6 +6,7 @@ use ApiMedia\Thumbnails\InvalidRecipe;
 use ApiMedia\Thumbnails\MissingSource;
 use ApiMedia\Thumbnails\SourceAccessDenied;
 use ApiMedia\Thumbnails\SourceImage;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Gate;
 use Spatie\MediaLibrary\MediaCollections\Models\Media;
@@ -25,6 +26,13 @@ final class SourceResolver
             return [SourceImage::from($media, http: true), true];
         }
 
+        // A URL pathname may already be escaped before URLSearchParams encodes the query.
+        if (str_contains($value, '%')) {
+            if (preg_match('/%(?![0-9a-f]{2})|%(?:2f|5c)/i', $value)) {
+                throw new InvalidRecipe('Invalid percent encoding in the source path.');
+            }
+            $value = rawurldecode($value);
+        }
         if (! str_starts_with($value, '/') || strpbrk($value, '\\%?#:') !== false || preg_match('/\p{C}/u', $value) !== 0
             || array_intersect(['', '.', '..'], explode('/', substr($value, 1))) !== []) {
             throw new InvalidRecipe('Expected an unambiguous path from the site root.');
@@ -58,7 +66,13 @@ final class SourceResolver
             }
         }
 
-        return $model?->newQuery()->find($id) ?? throw new MissingSource('Media does not exist.');
+        try {
+            $media = $model?->resolveRouteBinding($id, $model->getKeyName());
+
+            return $media instanceof Media ? $media : throw new MissingSource('Media does not exist.');
+        } catch (ModelNotFoundException $error) {
+            throw new MissingSource('Media does not exist.', previous: $error);
+        }
     }
 
     /** @return ?array{string,string,bool} */

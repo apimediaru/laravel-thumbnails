@@ -2,9 +2,14 @@
 
 namespace ApiMedia\Thumbnails\Tests\Feature;
 
+use ApiMedia\Thumbnails\ImageRenderer;
+use ApiMedia\Thumbnails\Recipe;
+use ApiMedia\Thumbnails\SourceImage;
 use ApiMedia\Thumbnails\Tests\Support\PortraitFixture;
 use ApiMedia\Thumbnails\Tests\TestCase;
+use ApiMedia\Thumbnails\ThumbnailStore;
 use Illuminate\Auth\GenericUser;
+use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
@@ -50,6 +55,37 @@ final class HttpEndpointTest extends TestCase
     }
 
     #[Test]
+    public function public_requests_can_exclude_a_read_only_private_destination(): void
+    {
+        $public = Storage::fake('public', ['visibility' => 'public']);
+        PortraitFixture::write($public->path('source.png'), 150);
+        $public->setVisibility('source.png', 'public');
+        $local = Storage::fake('closed');
+        Storage::set('closed', new FilesystemAdapter($local->getDriver(), $local->getAdapter(), [
+            'root' => $local->path(''), 'read-only' => true,
+        ]));
+        config(['thumbnails.private_disk' => 'closed']);
+
+        $this->get('/thumbnails?src=/storage/source.png&w=40')->assertOk();
+    }
+
+    #[Test]
+    public function encoded_site_paths_from_nuxt_resolve_to_the_same_source(): void
+    {
+        $disk = Storage::fake('public', ['visibility' => 'public']);
+        $disk->makeDirectory('catalog');
+        $name = 'café bleu.png';
+        PortraitFixture::write($disk->path('catalog/'.$name), 150);
+        $disk->setVisibility('catalog/'.$name, 'public');
+        $uris = ['/storage/catalog/'.$name, '/storage/catalog/'.rawurlencode($name)];
+        foreach ($uris as $uri) {
+            $response = $this->get('/thumbnails?'.http_build_query(['src' => $uri, 'w' => 80]));
+            $response->assertOk()->assertHeader('Content-Type', 'image/webp');
+        }
+        $this->assertCount(1, $disk->allFiles('thumbnails'));
+    }
+
+    #[Test]
     public function protected_paths_authorize_every_request_and_store_only_private_variants(): void
     {
         $public = Storage::fake('public', ['visibility' => 'public']);
@@ -73,6 +109,14 @@ final class HttpEndpointTest extends TestCase
         $first = $this->get($uri)->assertOk()->assertHeader('Content-Type', 'image/webp');
         $this->assertStringContainsString('private', $first->headers->get('Cache-Control'));
         $this->assertStringContainsString('no-store', $first->headers->get('Cache-Control'));
+        $renderer = $this->createPartialMock(ImageRenderer::class, ['render']);
+        $renderer->method('render')->willThrowException(new \RuntimeException('Temporary encoder failure.'));
+        $previous = (new ThumbnailStore($renderer))->materialize(
+            SourceImage::from('photo.png', 'album'), Recipe::normalize('w=100'), refresh: true, private: true,
+        );
+        $this->assertSame($first->getContent(), $previous->bytes());
+        expect(fn () => $previous->url())->toThrow(\LogicException::class);
+
         $second = $this->get($uri)->assertOk();
         $this->assertSame($first->getContent(), $second->getContent());
         $this->assertTrue(symlink($album->path('photo.png'), $album->path('link.png')));

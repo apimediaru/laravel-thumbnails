@@ -4,6 +4,7 @@ namespace ApiMedia\Thumbnails;
 
 use Illuminate\Filesystem\AwsS3V3Adapter;
 use Illuminate\Filesystem\FilesystemAdapter;
+use Illuminate\Support\Facades\Storage;
 use League\Flysystem\Local\LocalFilesystemAdapter;
 use League\Flysystem\WhitespacePathNormalizer;
 use RuntimeException;
@@ -17,7 +18,21 @@ final readonly class ThumbnailTarget
     public function __construct(private FilesystemAdapter $disk, string $directory, private bool $private)
     {
         $this->directory = (new WhitespacePathNormalizer)->normalizePath($directory);
-        if ((! $this->isLocal() && ! $disk instanceof AwsS3V3Adapter) || ($disk->getConfig()['read-only'] ?? false)) {
+        if (! $this->isLocal() && ! $disk instanceof AwsS3V3Adapter) {
+            throw new RuntimeException('Thumbnail output requires a local or S3 disk.');
+        }
+    }
+
+    public static function configured(bool $private): self
+    {
+        $prefix = $private ? 'thumbnails.private_' : 'thumbnails.';
+
+        return new self(Storage::disk(config($prefix.'disk')), config($prefix.'directory'), $private);
+    }
+
+    public function assertWritable(): void
+    {
+        if ($this->disk->getConfig()['read-only'] ?? false) {
             throw new RuntimeException('Thumbnail output requires a writable local or S3 disk.');
         }
     }
@@ -95,6 +110,7 @@ final readonly class ThumbnailTarget
 
     public function publish(string $variant, string $format, string $bytes, string $staging): void
     {
+        $this->assertWritable();
         if ($bytes === '') {
             throw new RuntimeException('The thumbnail renderer produced an empty file.');
         }

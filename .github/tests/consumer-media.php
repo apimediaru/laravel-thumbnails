@@ -1,7 +1,11 @@
 <?php
 
+use ApiMedia\Thumbnails\Http\SourceResolver;
+use ApiMedia\Thumbnails\MissingSource;
 use App\Models\User;
 use Illuminate\Contracts\Console\Kernel;
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Spatie\MediaLibrary\MediaCollections\Models\Media;
 
@@ -15,6 +19,26 @@ if ($argv[1] === 'revoke') {
     $media = Media::findOrFail(43);
     $media->setCustomProperty('allow_thumbnail', false)->saveOrFail();
     exit;
+}
+
+// A UUID-backed Media model rejects malformed identifiers before querying its database.
+$uuidModel = new class extends Media
+{
+    use HasUuids;
+};
+$defaultModel = config('media-library.media_model');
+config(['media-library.media_model' => $uuidModel::class]);
+DB::enableQueryLog();
+try {
+    app(SourceResolver::class)->resolve('media', 'wrong-uuid');
+    throw new RuntimeException('An invalid Media UUID resolved.');
+} catch (MissingSource) {
+    if (DB::getQueryLog() !== []) {
+        throw new RuntimeException('An invalid UUID reached the database.');
+    }
+} finally {
+    DB::disableQueryLog();
+    config(['media-library.media_model' => $defaultModel]);
 }
 
 $media = new Media;

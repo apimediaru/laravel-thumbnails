@@ -15,7 +15,7 @@ final readonly class VariantQuota
     public function publish(ThumbnailTarget $target, string $variant, string $format, string $staging, Closure $render): void
     {
         $entry = hash('sha256', json_encode([$target->identity(), $variant], JSON_THROW_ON_ERROR));
-        $entries = $this->load();
+        $entries = $this->reconcile();
         $reserve = ! array_key_exists($entry, $entries);
         if ($reserve && count($entries) >= $this->limit) {
             throw new VariantLimitExceeded('The original has reached its thumbnail variant limit.');
@@ -44,7 +44,7 @@ final readonly class VariantQuota
     }
 
     /** @return array<string, true|string|null> */
-    private function load(): array
+    public function reconcile(): array
     {
         $data = @file_get_contents($this->path);
         if ($data === false && self::isMissing($this->path)) {
@@ -54,6 +54,7 @@ final readonly class VariantQuota
         if (! is_array($entries)) {
             throw new RuntimeException('Cannot read the thumbnail variant quota.');
         }
+        $before = $entries;
         foreach ($entries as $entry => $value) {
             if (is_string($value)) {
                 if (self::isMissing($value)) {
@@ -62,6 +63,10 @@ final readonly class VariantQuota
                     $entries[$entry] = true;
                 }
             }
+        }
+
+        if ($entries !== $before) {
+            $this->save($entries);
         }
 
         return $entries;

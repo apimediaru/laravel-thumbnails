@@ -2,7 +2,6 @@
 
 namespace ApiMedia\Thumbnails;
 
-use Illuminate\Support\Facades\Storage;
 use RuntimeException;
 use Throwable;
 
@@ -19,17 +18,16 @@ final readonly class ThumbnailStore
         ?RenderLimits $limits = null,
         ?int $maxVariants = null,
     ): StoredThumbnail {
-        $disk = config('thumbnails.disk');
-        $public = new ThumbnailTarget(Storage::disk($disk), config('thumbnails.directory'), false);
+        $public = ThumbnailTarget::configured(private: false);
         $target = $public;
         if ($private) {
-            $privateDisk = config('thumbnails.private_disk');
-            if ($privateDisk === $disk) {
+            if (config('thumbnails.private_disk') === config('thumbnails.disk')) {
                 throw new RuntimeException('Private thumbnails require a separate non-public output disk.');
             }
-            $target = new ThumbnailTarget(Storage::disk($privateDisk), config('thumbnails.private_directory'), true);
+            $target = ThumbnailTarget::configured(private: true);
             $target->assertPrivateOutside($public);
         }
+        $target->assertWritable();
 
         $stateRoot = ThumbnailFiles::canonicalPath(config('thumbnails.state_directory') ?? storage_path('app/.thumbnail-state'));
         $state = ThumbnailFiles::canonicalPath(rtrim($stateRoot, '/').'/'.self::fingerprint($target->identity()));
@@ -70,6 +68,7 @@ final readonly class ThumbnailStore
                             $format = $recipe['format'];
                             if (! $refresh && $target->exists($variant, $format)) {
                                 $this->renderer->inspect($path, $recipe, $logo, $limits);
+                                $quota?->reconcile();
                             } elseif ($quota !== null && (! $refresh || ! $target->exists($variant, $format))) {
                                 $quota->publish($target, $variant, $format, $state, fn () => $this->renderer->render($path, $recipe, $logo, $limits));
                             } else {

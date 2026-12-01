@@ -93,6 +93,9 @@ it('reclaims a failed local publication and preserves quota after an interrupted
 
     expect(fn () => $store->materialize($source, Recipe::normalize('w=103&format=png'), maxVariants: 1))
         ->toThrow(VariantLimitExceeded::class);
+    File::delete($publishedPath);
+    expect(fn () => $store->materialize($source, Recipe::normalize('w=103&format=png'), maxVariants: 1))
+        ->toThrow(VariantLimitExceeded::class);
     $store->materialize($source, Recipe::normalize('w=104&format=png'), maxVariants: 2);
     $entries = json_decode(File::get($journal), true, flags: JSON_THROW_ON_ERROR);
     expect($entries)->toHaveCount(2)->and($entries[$publishedEntry])->toBeTrue()

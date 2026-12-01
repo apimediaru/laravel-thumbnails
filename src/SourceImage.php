@@ -188,11 +188,8 @@ final readonly class SourceImage
         }
 
         $identity = $this->quotaIdentity();
-        foreach ([['disk', 'directory'], ['private_disk', 'private_directory']] as [$diskConfig, $directoryConfig]) {
-            $output = new ThumbnailTarget(
-                Storage::disk(config('thumbnails.'.$diskConfig)), config('thumbnails.'.$directoryConfig), $diskConfig === 'private_disk',
-            );
-            if ($output->containsSource($identity)) {
+        foreach ([false, true] as $privateOutput) {
+            if (ThumbnailTarget::configured(private: $privateOutput)->containsSource($identity)) {
                 throw new SourceAccessDenied('A thumbnail output cannot be used as an HTTP source.');
             }
         }
