@@ -7,6 +7,7 @@ use Aws\Exception\AwsException;
 use Aws\MockHandler;
 use Aws\Result;
 use GuzzleHttp\Client;
+use GuzzleHttp\Psr7\Response as S3Response;
 use GuzzleHttp\Psr7\Utils;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Contracts\Http\Kernel as HttpKernel;
@@ -131,6 +132,57 @@ foreach (['public', 'public/nested', ''] as $directory) {
 }
 (new ThumbnailTarget($aliasedDisk, 'public-closed', true))->assertPrivateOutside($publicTarget);
 
+// HTTP reads request one bounded stream while retaining the disk's server-side options.
+ob_start();
+imagepng(imagecreatetruecolor(8, 6));
+$sourceBytes = ob_get_clean();
+$byteLimit = strlen($sourceBytes);
+$handler = new MockHandler([
+    static function (Command $command, RequestInterface $request) use ($assertHeader, $sourceBytes, $byteLimit): Result {
+        if ($command->getName() !== 'GetObject' || $command['@http']['stream'] !== true) {
+            throw new RuntimeException('HTTP thumbnails need a single streaming S3 read.');
+        }
+        $assertHeader($request, 'range', 'bytes=0-'.$byteLimit);
+        $assertHeader($request, 'x-amz-expected-bucket-owner', '123456789012');
+        $assertHeader($request, 'x-amz-server-side-encryption-customer-algorithm', 'AES256');
+        $assertHeader($request, 'x-amz-server-side-encryption-customer-key', base64_encode(str_repeat('K', 32)));
+
+        return new Result([
+            'Body' => Utils::streamFor($sourceBytes),
+            'ContentLength' => $byteLimit,
+            'ContentRange' => 'bytes 0-'.($byteLimit - 1).'/'.$byteLimit,
+            '@metadata' => ['statusCode' => 206],
+        ]);
+    },
+    new AwsException('Missing key.', new Command('GetObject'), ['response' => new S3Response(404), 'code' => 'NoSuchKey']),
+    new AwsException('Missing bucket.', new Command('GetObject'), ['response' => new S3Response(404), 'code' => 'NoSuchBucket']),
+]);
+Storage::set('probe', Storage::build($mockConfig + ['handler' => $handler, 'options' => [
+    'SSECustomerAlgorithm' => 'AES256',
+    'SSECustomerKey' => str_repeat('K', 32),
+    'ExpectedBucketOwner' => '123456789012',
+    '@http' => ['stream' => false],
+]]));
+Storage::fake('http-probe-output');
+config([
+    'thumbnails.disk' => 'http-probe-output',
+    'thumbnails.public_source_disks' => ['probe'],
+    'thumbnails.http.max_source_bytes' => $byteLimit,
+]);
+$kernel = $app->make(HttpKernel::class);
+foreach (['image.png' => 200, 'missing.png' => 404, 'unavailable.png' => 503] as $path => $status) {
+    $request = Request::create('/thumbnails?src=/assets/'.$path.'&w=4');
+    $response = $kernel->handle($request);
+    $kernel->terminate($request, $response);
+    if ($response->getStatusCode() !== $status) {
+        throw new RuntimeException("Unexpected bounded HTTP response from S3 for $path.");
+    }
+}
+if (count($handler) !== 0) {
+    throw new RuntimeException('HTTP thumbnails should perform one streaming GetObject per request.');
+}
+Storage::forgetDisk('probe');
+
 // The optional network acceptance test uses an isolated prefix in a disposable S3 bucket.
 $url = getenv('THUMBNAILS_PROBE_S3_URL');
 if ($url === false) {
@@ -159,6 +211,9 @@ try {
     imagepng($image, $source);
     $media = (new Media)->newFromBuilder(['id' => 98, 'disk' => 'probe', 'model_type' => User::class, 'file_name' => 'image.png']);
     $disk->put($media->getPathRelativeToRoot(), file_get_contents($source));
+    $disk->put('oversized.png', file_get_contents($source).str_repeat('x', 1024));
+    $disk->put('empty.png', '');
+    config(['thumbnails.http.max_source_bytes' => filesize($source)]);
     $bytes = thumb($source)->width(4)->bytes();
     if (! is_string($bytes) || thumb($media)->width(4)->bytes() !== $bytes
         || thumb($media->getPathRelativeToRoot(), 'w=4', disk: 'probe')->bytes() !== $bytes) {
@@ -173,7 +228,7 @@ try {
         throw new RuntimeException('Failed to publish and reuse the S3 variant.');
     }
     $kernel = $app->make(HttpKernel::class);
-    foreach ([$media->getPathRelativeToRoot() => 200, 'absent.png' => 404, $files[0] => 404] as $path => $status) {
+    foreach ([$media->getPathRelativeToRoot() => 200, 'absent.png' => 404, 'oversized.png' => 422, 'empty.png' => 422, $files[0] => 404] as $path => $status) {
         $request = Request::create('/thumbnails?'.http_build_query(['src' => '/assets/'.$path, 'w' => 4]));
         $response = $kernel->handle($request);
         $kernel->terminate($request, $response);
@@ -190,6 +245,7 @@ try {
         }
     }
 } finally {
+    $disk->delete(['oversized.png', 'empty.png']);
     $disk->deleteDirectory('98');
     $disk->deleteDirectory('thumbnails');
     unlink($source);
