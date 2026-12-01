@@ -5,7 +5,7 @@ use Illuminate\Support\Facades\File;
 use Symfony\Component\Process\InputStream;
 use Symfony\Component\Process\Process;
 
-it('renders once when two independent thumbnail processes miss at the same time', function (): void {
+it('allows one publication when two independent thumbnail processes compete', function (bool $competeForQuota): void {
     $directory = sys_get_temp_dir().'/thumbnail-concurrency-'.bin2hex(random_bytes(8));
     File::makeDirectory($directory);
     PortraitFixture::write($directory.'/original.png', 150);
@@ -18,12 +18,15 @@ it('renders once when two independent thumbnail processes miss at the same time'
         use ApiMedia\Thumbnails\RenderLimits;
         use ApiMedia\Thumbnails\SourceImage;
         use ApiMedia\Thumbnails\ThumbnailStore;
+        use ApiMedia\Thumbnails\VariantLimitExceeded;
         use Illuminate\Config\Repository;
         use Illuminate\Filesystem\FilesystemServiceProvider;
         use Illuminate\Foundation\Application;
         use Illuminate\Support\Facades\Facade;
 
         $directory = $argv[1];
+        $competeForQuota = $argv[2] === 'quota';
+        $competitor = isset($argv[3]);
         $app = new Application(getcwd());
         $app->instance('config', new Repository([
             'filesystems.disks.output' => ['driver' => 'local', 'root' => $directory.'/output'],
@@ -34,7 +37,7 @@ it('renders once when two independent thumbnail processes miss at the same time'
         Facade::setFacadeApplication($app);
         $app->register(FilesystemServiceProvider::class);
 
-        $renderer = new class(isset($argv[2])) extends ImageRenderer
+        $renderer = new class($competitor) extends ImageRenderer
         {
             public function __construct(private bool $competitor) {}
 
@@ -48,22 +51,31 @@ it('renders once when two independent thumbnail processes miss at the same time'
                 return parent::render($path, $recipe, $logo, $limits);
             }
         };
-        if (isset($argv[2])) {
-            $locks = glob($directory.'/state/*/*.lock');
+        if ($competitor) {
+            $lockType = $competeForQuota ? 'original' : 'family';
+            $locks = glob($directory.'/state/'.$lockType.'-*.lock');
             if (count($locks) !== 1 || ! ($lock = fopen($locks[0], 'r')) || flock($lock, LOCK_EX | LOCK_NB)) {
-                throw new RuntimeException('The rendering process must hold the family lock.');
+                throw new RuntimeException('The rendering process must hold the '.$lockType.' lock.');
             }
             fclose($lock);
             echo "contended\n";
         }
         $source = SourceImage::from($directory.'/original.png');
-        $result = (new ThumbnailStore($renderer))->materialize($source, Recipe::normalize('w=100&format=png'));
-        echo hash('sha256', $result->bytes())."\n";
+        $width = $competitor && $competeForQuota ? 200 : 100;
+        try {
+            $result = (new ThumbnailStore($renderer))->materialize(
+                $source, Recipe::normalize("w=$width&format=png"), maxVariants: $competeForQuota ? 1 : null,
+            );
+            echo hash('sha256', $result->bytes())."\n";
+        } catch (VariantLimitExceeded) {
+            echo "quota exceeded\n";
+        }
         PHP_WORKER;
 
     $continue = new InputStream;
-    $encoder = new Process([PHP_BINARY, '-r', $worker, $directory], input: $continue, timeout: 10);
-    $competitor = new Process([PHP_BINARY, '-r', $worker, $directory, 'competitor'], timeout: 10);
+    $args = [PHP_BINARY, '-r', $worker, $directory, $competeForQuota ? 'quota' : 'family'];
+    $encoder = new Process($args, input: $continue, timeout: 10);
+    $competitor = new Process([...$args, 'competitor'], timeout: 10);
     try {
         $encoder->start();
         expect($encoder->waitUntil(fn (string $type, string $output): bool => str_contains($output, "encoding\n")))->toBeTrue();
@@ -78,11 +90,12 @@ it('renders once when two independent thumbnail processes miss at the same time'
         $files = glob($directory.'/output/variants/*.png');
         expect($files)->toHaveCount(1)->and(getimagesize($files[0])[0])->toBe(100);
         $digest = hash_file('sha256', $files[0]);
+        $expected = $competeForQuota ? 'quota exceeded' : $digest;
         expect($encoder->getOutput())->toBe("encoding\n$digest\n")
-            ->and($competitor->getOutput())->toBe("contended\n$digest\n");
+            ->and($competitor->getOutput())->toBe("contended\n$expected\n");
     } finally {
         $encoder->stop();
         $competitor->stop();
         File::deleteDirectory($directory);
     }
-});
+})->with([false, true]);

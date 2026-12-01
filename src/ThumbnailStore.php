@@ -11,8 +11,14 @@ final readonly class ThumbnailStore
 {
     public function __construct(private ImageRenderer $renderer) {}
 
-    public function materialize(SourceImage $source, array $recipe, bool $refresh = false, bool $private = false, ?RenderLimits $limits = null): StoredThumbnail
-    {
+    public function materialize(
+        SourceImage $source,
+        array $recipe,
+        bool $refresh = false,
+        bool $private = false,
+        ?RenderLimits $limits = null,
+        ?int $maxVariants = null,
+    ): StoredThumbnail {
         $disk = config('thumbnails.disk');
         $public = new ThumbnailTarget(Storage::disk($disk), config('thumbnails.directory'), false);
         $target = $public;
@@ -31,7 +37,7 @@ final readonly class ThumbnailStore
         $webRoots = [$public->localRoot(), $public->localDirectory(), public_path(), config('filesystems.disks.public.root')];
         foreach (array_filter($webRoots) as $webRoot) {
             $webRoot = ThumbnailFiles::canonicalPath($webRoot);
-            if (ThumbnailFiles::contains($webRoot, $state)) {
+            if (ThumbnailFiles::contains($webRoot, $stateRoot) || ThumbnailFiles::contains($webRoot, $state)) {
                 throw new RuntimeException('Thumbnail state must be outside public directories.');
             }
             if ($privateOutput !== null && ThumbnailFiles::contains($webRoot, $privateOutput)) {
@@ -42,27 +48,30 @@ final readonly class ThumbnailStore
 
         $family = self::fingerprint(['family-v1', [$source->disk, $source->path], $recipe]);
         $pointer = $state.'/'.$family.'.latest';
-        $lock = @fopen($state.'/'.$family.'.lock', 'c');
-        if ($lock === false) {
-            throw new RuntimeException('Cannot open a thumbnail lock.');
-        }
+        $lock = ThumbnailFiles::lock($stateRoot.'/family-'.substr($family, 0, 2).'.lock');
+        $originalLock = null;
 
         try {
-            if (! flock($lock, LOCK_EX)) {
-                throw new RuntimeException('Cannot acquire a thumbnail lock.');
+            $quota = null;
+            if ($maxVariants !== null) {
+                $original = self::fingerprint($source->quotaIdentity());
+                $originalLock = ThumbnailFiles::lock($stateRoot.'/original-'.substr($original, 0, 2).'.lock');
+                $quota = new VariantQuota($stateRoot.'/'.$original.'.quota', $maxVariants);
             }
             $sourceAccepted = false;
             try {
-                return $source->snapshot(function (string $path, string $digest) use ($target, $family, $pointer, $state, $recipe, $refresh, $limits, &$sourceAccepted): StoredThumbnail {
+                return $source->snapshot(function (string $path, string $digest) use ($target, $family, $pointer, $state, $recipe, $refresh, $limits, $quota, &$sourceAccepted): StoredThumbnail {
                     $sourceAccepted = true;
 
                     return $this->renderer->withWatermark(
                         $recipe,
-                        function (?string $logo, ?string $logoDigest) use ($path, $digest, $target, $family, $pointer, $state, $recipe, $refresh, $limits): StoredThumbnail {
+                        function (?string $logo, ?string $logoDigest) use ($path, $digest, $target, $family, $pointer, $state, $recipe, $refresh, $limits, $quota): StoredThumbnail {
                             $variant = self::fingerprint(['gd-v1', $family, $digest, $logoDigest]);
                             $format = $recipe['format'];
                             if (! $refresh && $target->exists($variant, $format)) {
                                 $this->renderer->inspect($path, $recipe, $logo, $limits);
+                            } elseif ($quota !== null && (! $refresh || ! $target->exists($variant, $format))) {
+                                $quota->publish($target, $variant, $format, $state, fn () => $this->renderer->render($path, $recipe, $logo, $limits));
                             } else {
                                 $target->publish($variant, $format, $this->renderer->render($path, $recipe, $logo, $limits), $state);
                             }
@@ -75,7 +84,7 @@ final readonly class ThumbnailStore
                         },
                     );
                 }, requirePublic: ! $private);
-            } catch (InvalidRecipe $failure) {
+            } catch (InvalidRecipe|VariantLimitExceeded $failure) {
                 throw $failure;
             } catch (Throwable $failure) {
                 // The pointer cannot prove access to the original or that it met current render limits.
@@ -91,6 +100,9 @@ final readonly class ThumbnailStore
                 return $fallback;
             }
         } finally {
+            if ($originalLock !== null) {
+                fclose($originalLock);
+            }
             fclose($lock);
         }
     }

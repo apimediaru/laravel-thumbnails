@@ -14,6 +14,21 @@ final class ThumbnailFiles
         }
     }
 
+    /** @return resource */
+    public static function lock(string $path)
+    {
+        $lock = @fopen($path, 'c');
+        if ($lock === false) {
+            throw new RuntimeException('Cannot open a thumbnail lock.');
+        }
+        if (! flock($lock, LOCK_EX)) {
+            fclose($lock);
+            throw new RuntimeException('Cannot acquire a thumbnail lock.');
+        }
+
+        return $lock;
+    }
+
     public static function canonicalPath(string $path): string
     {
         if (! str_starts_with($path, DIRECTORY_SEPARATOR)) {

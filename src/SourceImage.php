@@ -3,6 +3,7 @@
 namespace ApiMedia\Thumbnails;
 
 use Closure;
+use Illuminate\Filesystem\AwsS3V3Adapter;
 use Illuminate\Filesystem\LocalFilesystemAdapter as LocalDisk;
 use Illuminate\Support\Facades\Storage;
 use InvalidArgumentException;
@@ -33,6 +34,24 @@ final readonly class SourceImage
         }
 
         return new self((new WhitespacePathNormalizer)->normalizePath($source), $disk);
+    }
+
+    /** @return array{'local',string}|array{'s3'|'disk',string,string} */
+    public function quotaIdentity(): array
+    {
+        clearstatcache(true);
+        if ($this->disk === null) {
+            return ['local', ThumbnailFiles::canonicalPath($this->path)];
+        }
+        $disk = Storage::disk($this->disk);
+        if ($disk->getAdapter() instanceof LocalFilesystemAdapter) {
+            return ['local', ThumbnailFiles::canonicalPath($disk->path($this->path))];
+        }
+        if ($disk instanceof AwsS3V3Adapter) {
+            return ['s3', $disk->getConfig()['bucket'], $disk->path($this->path)];
+        }
+
+        return ['disk', $this->disk, $this->path];
     }
 
     /** @template T
