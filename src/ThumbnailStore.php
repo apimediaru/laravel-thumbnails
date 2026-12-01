@@ -51,30 +51,38 @@ final readonly class ThumbnailStore
             if (! flock($lock, LOCK_EX)) {
                 throw new RuntimeException('Cannot acquire a thumbnail lock.');
             }
+            $sourceAccepted = false;
             try {
-                return $source->snapshot(fn (string $path, string $digest): StoredThumbnail => $this->renderer->withWatermark(
-                    $recipe,
-                    function (?string $logo, ?string $logoDigest) use ($path, $digest, $target, $family, $pointer, $state, $recipe, $refresh, $limits): StoredThumbnail {
-                        $variant = self::fingerprint(['gd-v1', $family, $digest, $logoDigest]);
-                        $format = $recipe['format'];
-                        if (! $refresh && $target->exists($variant, $format)) {
-                            $this->renderer->inspect($path, $recipe, $logo, $limits);
-                        } else {
-                            $target->publish($variant, $format, $this->renderer->render($path, $recipe, $logo, $limits), $state);
-                        }
+                return $source->snapshot(function (string $path, string $digest) use ($target, $family, $pointer, $state, $recipe, $refresh, $limits, &$sourceAccepted): StoredThumbnail {
+                    $sourceAccepted = true;
 
-                        if (@file_get_contents($pointer) !== $variant) {
-                            ThumbnailFiles::publish($pointer, $variant, $state, 0600);
-                        }
+                    return $this->renderer->withWatermark(
+                        $recipe,
+                        function (?string $logo, ?string $logoDigest) use ($path, $digest, $target, $family, $pointer, $state, $recipe, $refresh, $limits): StoredThumbnail {
+                            $variant = self::fingerprint(['gd-v1', $family, $digest, $logoDigest]);
+                            $format = $recipe['format'];
+                            if (! $refresh && $target->exists($variant, $format)) {
+                                $this->renderer->inspect($path, $recipe, $logo, $limits);
+                            } else {
+                                $target->publish($variant, $format, $this->renderer->render($path, $recipe, $logo, $limits), $state);
+                            }
 
-                        return $target->file($variant, $format);
-                    },
-                ));
+                            if (@file_get_contents($pointer) !== $variant) {
+                                ThumbnailFiles::publish($pointer, $variant, $state, 0600);
+                            }
+
+                            return $target->file($variant, $format);
+                        },
+                    );
+                }, requirePublic: ! $private);
             } catch (InvalidRecipe $failure) {
                 throw $failure;
             } catch (Throwable $failure) {
-                // The pointer cannot prove the previous original met the current render limits.
-                $fallback = $refresh && $limits === null ? $this->fallback($target, $pointer, $recipe['format']) : null;
+                // The pointer cannot prove access to the original or that it met current render limits.
+                $fallback = $refresh && $limits === null && ! $failure instanceof SourceAccessDenied
+                    && ($sourceAccepted || $failure instanceof MissingSource)
+                    ? $this->fallback($target, $pointer, $recipe['format'])
+                    : null;
                 if ($fallback === null) {
                     throw $failure;
                 }
@@ -94,7 +102,9 @@ final readonly class ThumbnailStore
             return null;
         }
         try {
-            return $target->exists($variant, $format) ? $target->file($variant, $format) : null;
+            $thumbnail = $target->file($variant, $format);
+
+            return $thumbnail->bytes() === '' ? null : $thumbnail;
         } catch (Throwable) {
             return null;
         }

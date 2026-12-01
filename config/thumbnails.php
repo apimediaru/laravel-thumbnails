@@ -9,5 +9,6 @@ return [
     'private_disk' => 'local',
     'private_directory' => 'thumbnails-private',
     'state_directory' => null,
+    'public_source_disks' => [],
     'watermarks' => [],
 ];

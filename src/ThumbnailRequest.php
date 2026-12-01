@@ -163,10 +163,6 @@ final class ThumbnailRequest implements Stringable
             $recipe = Recipe::normalize($this->query, $this->operations);
             $source = SourceImage::from($this->source, $this->disk);
             try {
-                if (! $source->isPublic()) {
-                    throw new \RuntimeException('Private images require an authorized delivery route.');
-                }
-
                 return app(ThumbnailStore::class)->materialize($source, $recipe, refresh: $refresh)->url();
             } catch (InvalidRecipe $exception) {
                 throw $exception;

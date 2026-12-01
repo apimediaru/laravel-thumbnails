@@ -3,9 +3,10 @@
 namespace ApiMedia\Thumbnails;
 
 use Closure;
+use Illuminate\Filesystem\LocalFilesystemAdapter as LocalDisk;
 use Illuminate\Support\Facades\Storage;
 use InvalidArgumentException;
-use League\Flysystem\UnableToReadFile;
+use League\Flysystem\Local\LocalFilesystemAdapter;
 use League\Flysystem\WhitespacePathNormalizer;
 use RuntimeException;
 use Spatie\MediaLibrary\MediaCollections\Models\Media;
@@ -22,29 +23,33 @@ final readonly class SourceImage
             $source = $source->getPathRelativeToRoot();
         }
 
-        if ($disk === null && ! str_starts_with($source, DIRECTORY_SEPARATOR)) {
-            throw new InvalidArgumentException('Local thumbnail sources require an absolute path.');
-        }
-        $normalized = (new WhitespacePathNormalizer)->normalizePath($source);
+        if ($disk === null) {
+            if (! str_starts_with($source, '/') || str_contains($source, "\0")) {
+                throw new InvalidArgumentException('Local thumbnail sources require an absolute path.');
+            }
 
-        return new self($disk === null ? DIRECTORY_SEPARATOR.$normalized : $normalized, $disk);
+            // A preceding symlink can change where ".." goes.
+            return new self(preg_replace('~/+(?:\./+)*~', '/', $source) ?? $source, null);
+        }
+
+        return new self((new WhitespacePathNormalizer)->normalizePath($source), $disk);
     }
 
     /** @template T
      * @param  Closure(string,string): T  $use  Receives the temp path and its SHA-256.
      * @return T
      */
-    public function snapshot(Closure $use): mixed
+    public function snapshot(Closure $use, bool $requirePublic = false): mixed
     {
-        $input = $this->open();
+        [$input, $assertPublic] = $this->open($requirePublic);
         try {
             $temporary = tmpfile();
             if ($temporary === false) {
                 throw new RuntimeException('Cannot create an image snapshot.');
             }
             try {
-                $stat = fstat($input);
-                $before = is_array($stat) && ($stat['mode'] & 0170000) === 0100000 ? $stat : null;
+                $before = fstat($input);
+                $assertPublic?->__invoke($before);
                 $hash = hash_init('sha256');
                 $length = 0;
                 while (! feof($input)) {
@@ -58,8 +63,9 @@ final readonly class SourceImage
                 if (! fflush($temporary)) {
                     throw new RuntimeException('Cannot flush the image snapshot.');
                 }
-                if (is_array($before)) {
+                if (is_array($before) && ($before['mode'] & 0170000) === 0100000) {
                     $after = fstat($input);
+                    $assertPublic?->__invoke($after);
                     if (! $after || $length !== $before['size'] || $before['size'] !== $after['size']
                         || $before['mtime'] !== $after['mtime'] || $before['ctime'] !== $after['ctime']) {
                         throw new RuntimeException('The source changed while taking its snapshot.');
@@ -76,38 +82,81 @@ final readonly class SourceImage
         }
     }
 
-    /** @return resource */
-    private function open()
+    /** @return array{resource, ?Closure(array|false): void} */
+    private function open(bool $requirePublic): array
     {
+        $assertPublic = null;
         if ($this->disk === null) {
-            if (! is_file($this->path)) {
-                throw new MissingSource('The local image file is missing.');
-            }
-            $stream = fopen($this->path, 'rb');
+            $stream = @fopen(self::canonicalLocal($this->path, allowMissing: true), 'rb');
         } else {
+            if ($requirePublic && ! $this->disk) {
+                throw new SourceAccessDenied('Public thumbnails require a named source disk.');
+            }
             $disk = Storage::disk($this->disk);
-            // An error from the adapter can mean either a missing object or a transport failure.
-            try {
-                $stream = $disk->readStream($this->path);
-            } catch (UnableToReadFile $exception) {
-                if (! $disk->exists($this->path)) {
-                    throw new MissingSource('The disk image is missing.', previous: $exception);
+            if ($disk instanceof LocalDisk) {
+                $path = $disk->path($this->path);
+                $root = null;
+                if ($requirePublic) {
+                    $config = $disk->getConfig();
+                    $mode = $config['permissions']['file']['public'] ?? 0644;
+                    if (($config['visibility'] ?? null) !== 'public' || ! is_int($mode)
+                        || $mode < 0 || $mode > 07777 || $mode === ($config['permissions']['file']['private'] ?? 0600)) {
+                        throw new SourceAccessDenied('Public thumbnails require an explicitly public local source disk with distinct file modes.');
+                    }
+                    $root = $disk->path('');
+                    $assertPublic = static function (array|false $stat) use ($path, $root, $mode): void {
+                        self::assertPublicFile($path, $root, $mode, $stat);
+                    };
                 }
-                throw $exception;
+                self::canonicalLocal($path, $root, allowMissing: true);
+            } elseif ($requirePublic && (
+                ! in_array($this->disk, config('thumbnails.public_source_disks', []), true)
+                || $disk->getAdapter() instanceof LocalFilesystemAdapter
+            )) {
+                throw new SourceAccessDenied('Public thumbnails require an explicitly public source namespace.');
             }
-            if (! is_resource($stream) && ! $disk->exists($this->path)) {
-                throw new MissingSource('The disk image is missing.');
-            }
+            $stream = $disk->readStream($this->path);
         }
         if (! is_resource($stream)) {
-            throw new RuntimeException('Cannot open the image stream.');
+            throw new SourceAccessDenied('Cannot open the image stream.');
         }
 
-        return $stream;
+        return [$stream, $assertPublic];
     }
 
-    public function isPublic(): bool
+    private static function canonicalLocal(string $path, ?string $root = null, bool $allowMissing = false): string
     {
-        return $this->disk === null || Storage::disk($this->disk)->getVisibility($this->path) === 'public';
+        clearstatcache(true);
+        if ($root !== null) {
+            $root = realpath($root);
+            if ($root === false || ! is_dir($root)) {
+                throw new SourceAccessDenied('Cannot resolve the local source disk root.');
+            }
+        }
+        $canonical = realpath($path);
+        if ($canonical !== false && ($root === null || ThumbnailFiles::contains($root, $canonical)) && is_file($canonical)) {
+            return $canonical;
+        }
+        if ($allowMissing && $canonical === false && ! str_ends_with($path, '/')) {
+            $parent = realpath(dirname($path));
+            if ($parent !== false && ($root === null || ThumbnailFiles::contains($root, $parent)) && is_executable($parent)) {
+                $entries = @scandir($parent);
+                if ($entries !== false && ! in_array(basename($path), $entries, true)) {
+                    throw new MissingSource('The local image file is missing.');
+                }
+            }
+        }
+
+        throw new SourceAccessDenied('Cannot resolve the local image file.');
+    }
+
+    private static function assertPublicFile(string $path, string $root, int $mode, array|false $stat): void
+    {
+        $current = @stat(self::canonicalLocal($path, $root));
+        if ($stat === false || ($stat['mode'] & 0177777) !== (0100000 | $mode)
+            || $current === false || $stat['dev'] !== $current['dev'] || $stat['ino'] !== $current['ino']
+            || $stat['mode'] !== $current['mode']) {
+            throw new SourceAccessDenied('Cannot verify public access to the open source file.');
+        }
     }
 }
