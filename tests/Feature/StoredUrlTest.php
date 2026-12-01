@@ -72,15 +72,20 @@ it('fingerprints changed bytes and updates the fallback on a cache hit', functio
     $source = tempnam(sys_get_temp_dir(), 'changed-source');
     try {
         $request = thumb($source, 'w=100')->placeholder('/missing');
-        PortraitFixture::write($source, 150);
+        $image = imagecreatetruecolor(100, 75);
+        imagefill($image, 0, 0, 0x112233);
+        imagepng($image, $source, 0);
         touch($source, 1700000000);
         $first = $request->url();
         $original = file_get_contents($source);
         expect($request->url())->toBe($first)->and($renderer->renders)->toBe(1);
 
-        PortraitFixture::write($source, 180);
+        imagefill($image, 0, 0, 0x335577);
+        imagepng($image, $source, 0);
         touch($source, 1700000000);
-        expect($request->url())->not->toBe($first)->and($renderer->renders)->toBe(2)
+        clearstatcache(true, $source);
+        expect(filesize($source))->toBe(strlen($original))->and(filemtime($source))->toBe(1700000000)
+            ->and($request->url())->not->toBe($first)->and($renderer->renders)->toBe(2)
             ->and($disk->allFiles())->toHaveCount(2);
 
         file_put_contents($source, $original);
@@ -144,4 +149,46 @@ it('rejects a private variant disk alias that points into a public root', functi
     expect(fn () => app(ThumbnailStore::class)->materialize(SourceImage::from('/missing.png'), Recipe::normalize('w=100'), private: true))
         ->toThrow(RuntimeException::class, 'Private thumbnails must be outside public directories.');
     $public->assertDirectoryEmpty('/');
+});
+
+it('preserves the previous file and pointer when publishing the replacement fails', function (): void {
+    Exceptions::fake();
+    $disk = Storage::fake('thumb-output');
+    config(['thumbnails.disk' => 'thumb-output']);
+    $source = tempnam(sys_get_temp_dir(), 'publication-failure');
+    try {
+        $calls = 0;
+        $request = thumb($source, 'w=100')->placeholder(function () use (&$calls) {
+            $calls++;
+
+            return '/missing';
+        });
+        PortraitFixture::write($source, 150);
+        $firstSource = file_get_contents($source);
+        $firstUrl = $request->url();
+        $firstFile = $disk->allFiles('thumbnails')[0];
+        $firstBytes = $disk->get($firstFile);
+        PortraitFixture::write($source, 180);
+        $secondSource = file_get_contents($source);
+        expect($request->url())->not->toBe($firstUrl);
+        $secondFile = array_values(array_diff($disk->allFiles('thumbnails'), [$firstFile]))[0];
+        file_put_contents($source, $firstSource);
+        expect($request->url())->toBe($firstUrl);
+
+        // A directory at the destination makes rename fail even for a privileged test runner.
+        $disk->delete($secondFile);
+        $disk->makeDirectory($secondFile);
+        file_put_contents($source, $secondSource);
+        expect($request->url(refresh: true))->toBe($firstUrl)
+            ->and($disk->get($firstFile))->toBe($firstBytes)
+            ->and($calls)->toBe(0);
+        Exceptions::assertReported(RuntimeException::class);
+        expect(glob($this->thumbnailState.'/*/*.tmp'))->toBe([]);
+        unlink($source);
+        expect($request->url(refresh: true))->toBe($firstUrl);
+    } finally {
+        if (file_exists($source)) {
+            unlink($source);
+        }
+    }
 });

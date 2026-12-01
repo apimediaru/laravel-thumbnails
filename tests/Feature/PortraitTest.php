@@ -4,6 +4,7 @@ use ApiMedia\Thumbnails\Format;
 use ApiMedia\Thumbnails\MissingSource;
 use ApiMedia\Thumbnails\Position;
 use ApiMedia\Thumbnails\Tests\Support\PortraitFixture;
+use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Storage;
 use Spatie\Image\Exceptions\CouldNotLoadImage;
@@ -60,7 +61,9 @@ it('reports a missing or corrupt original and uses the placeholder only for URL 
         });
         expect($request->bytes())->toBeNull()->and($calls)->toBe(0)
             ->and($request->url())->toBe('/fallback.svg')->and($calls)->toBe(1)
-            ->and($request->placeholder(null)->url())->toBeNull();
+            ->and($request->placeholder(null)->url())->toBeNull()
+            ->and(Blade::render('<img src="{{ $request }}">', compact('request')))
+            ->toBe('<img src="/fallback.svg">');
         Exceptions::assertReported($missing ? MissingSource::class : CouldNotLoadImage::class);
     } finally {
         if (file_exists($source)) {

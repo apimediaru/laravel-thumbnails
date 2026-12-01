@@ -87,7 +87,7 @@ class ImageRenderer
     /** @return array{GdDriver,ImageGeometry} */
     private function plan(string $path, array $recipe, ?string $logo, ?RenderLimits $limits): array
     {
-        $limits ??= new RenderLimits(PHP_INT_MAX, self::MAX_SURFACE_PIXELS, PHP_INT_MAX);
+        $limits ??= new RenderLimits(self::MAX_SURFACE_PIXELS, self::MAX_SURFACE_PIXELS, PHP_INT_MAX);
         [$width, $height] = $this->sourceSize($path, $limits);
         $image = new GdDriver;
         $image->setExif($path);
