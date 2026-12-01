@@ -27,11 +27,13 @@ start_server() {
     curl --fail --silent --show-error --retry 10 --retry-connrefused --retry-delay 1 --max-time 10 --output /dev/null "$base_url/up"
 }
 expect_status() {
+    local expected=$1 query=$2
     local status
+    shift 2
     status=$(curl --silent --show-error --max-time 10 --dump-header "$tmp/headers" --output "$tmp/body" \
-        --write-out '%{http_code}' "$base_url/thumbnails?$2")
-    if [[ "$status" != "$1" ]]; then
-        echo "Expected thumbnail status $1 for $2, got $status." >&2
+        --write-out '%{http_code}' "$@" "$base_url/thumbnails?$query")
+    if [[ "$status" != "$expected" ]]; then
+        echo "Expected thumbnail status $expected for $query, got $status." >&2
         return 1
     fi
 }
@@ -134,7 +136,11 @@ php artisan route:cache
 php "$scripts_dir/consumer-media.php" "$tmp/private.webp"
 find storage/app/public/thumbnails -type f | sort > "$tmp/public-before"
 start_server
-expect_status 200 'media=42&w=6'
+private_query='media=43&w=6'
+owner='archive@example.test:archive-test'
+expect_status 404 "$private_query"
+expect_status 404 'src=/storage/43/caf%C3%A9.png&w=6' --user "$owner"
+expect_status 200 "$private_query" --user "$owner"
 grep -Eiq '^Content-Type: image/webp[[:space:]]*$' "$tmp/headers"
 grep -Eiq '^Cache-Control:.*\bno-store\b' "$tmp/headers"
 grep -Eiq '^Cache-Control:.*\bprivate\b' "$tmp/headers"
@@ -144,4 +150,4 @@ cmp "$tmp/private.webp" "$variant"
 find storage/app/public/thumbnails -type f | sort > "$tmp/public-after"
 cmp "$tmp/public-before" "$tmp/public-after"
 php "$scripts_dir/consumer-media.php" revoke
-expect_status 404 'media=42&w=6'
+expect_status 404 "$private_query" --user "$owner"

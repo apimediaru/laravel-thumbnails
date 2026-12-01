@@ -12,7 +12,7 @@ $app->make(Kernel::class)->bootstrap();
 restore_exception_handler();
 
 if ($argv[1] === 'revoke') {
-    $media = Media::findOrFail(42);
+    $media = Media::findOrFail(43);
     $media->setCustomProperty('allow_thumbnail', false)->saveOrFail();
     exit;
 }
@@ -34,7 +34,7 @@ $media->forceFill([
     'name' => 'café',
     'mime_type' => 'image/png',
     'manipulations' => [],
-    'custom_properties' => ['allow_thumbnail' => true],
+    'custom_properties' => [],
     'generated_conversions' => [],
     'responsive_images' => [],
 ]);
@@ -59,7 +59,15 @@ try {
     if ([$width, $height] !== [4, 3]) {
         throw new RuntimeException('Unexpected Media dimensions.');
     }
-    $bytes = thumb($media)->width(6)->bytes();
+    $private = $media->replicate(['uuid', 'order_column'])->forceFill([
+        'id' => 43,
+        'disk' => 'local',
+        'conversions_disk' => 'local',
+        'custom_properties' => ['allow_thumbnail' => true],
+    ]);
+    $private->saveOrFail();
+    Storage::disk('local')->put($private->getPathRelativeToRoot(), file_get_contents($source), 'private');
+    $bytes = thumb($private)->width(6)->bytes();
     if (! is_string($bytes) || file_put_contents($argv[1], $bytes) !== strlen($bytes)) {
         throw new RuntimeException('Could not write the expected private HTTP response.');
     }
