@@ -20,10 +20,6 @@ if (preg_match('/^[A-Za-z_][A-Za-z0-9_]*(?:\\\\[A-Za-z_][A-Za-z0-9_]*)*$/D', $na
     $fail('Укажите PHP namespace и имя класса, оканчивающееся на ServiceProvider.');
 }
 
-if (strcasecmp($provider, 'PackageServiceProvider') === 0) {
-    $fail('Имя PackageServiceProvider занято базовым классом Spatie.');
-}
-
 try {
     token_get_all("<?php namespace $namespace; final class $provider {}", TOKEN_PARSE);
 } catch (ParseError) {
