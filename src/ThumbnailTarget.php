@@ -40,8 +40,13 @@ final readonly class ThumbnailTarget
     private function sharesPublicBucketPath(self $public): bool
     {
         if ($this->disk instanceof AwsS3V3Adapter && $public->disk instanceof AwsS3V3Adapter) {
-            return $this->bucket() === $public->bucket()
-                && ThumbnailFiles::contains($public->disk->path(''), $this->location());
+            // Different endpoints can address the same bucket.
+            $publicRoot = rtrim($public->disk->path(''), '/');
+            $privateLocation = $this->location();
+
+            return $this->disk->getConfig()['bucket'] === $public->disk->getConfig()['bucket']
+                && ($publicRoot === '' || $privateLocation === ''
+                    || str_starts_with($privateLocation.'/', $publicRoot.'/') || str_starts_with($publicRoot.'/', $privateLocation.'/'));
         }
 
         return false;
@@ -95,23 +100,33 @@ final readonly class ThumbnailTarget
     private function putObject(AwsS3V3Adapter $disk, string $path, string $format, string $bytes): void
     {
         $config = $disk->getConfig();
+        $client = $disk->getClient();
+        $putObject = [$client, 'putObject'];
+        $getApi = [$client, 'getApi'];
+        // The AWS SDK is installed by applications that use the S3 driver.
+        if (! is_callable($putObject) || ! is_callable($getApi)) {
+            throw new RuntimeException('The S3 client cannot put thumbnail objects.');
+        }
+
+        $options = array_intersect_key($config['options'] ?? [], $getApi()->getOperation('PutObject')->getInput()->getMembers());
+        // Every variant write replaces the full object, even on buckets that support append.
+        unset($options['WriteOffsetBytes']);
+        $grants = array_intersect_key($options, array_flip(['GrantFullControl', 'GrantRead', 'GrantReadACP', 'GrantWriteACP']));
+        if ($this->private) {
+            $options = array_diff_key($options, $grants, ['ACL' => true]);
+        } elseif (! isset($options['ACL']) && $grants === [] && ($config['visibility'] ?? null) === 'public') {
+            $options['ACL'] = 'public-read';
+        }
         $args = [
             'Bucket' => $config['bucket'],
             'Key' => $disk->path($path),
             'Body' => $bytes,
+            'ContentLength' => strlen($bytes),
             'ContentType' => 'image/'.$format,
             'ContentMD5' => base64_encode(md5($bytes, binary: true)),
             'CacheControl' => $this->private ? 'private, no-store' : 'no-store',
-        ];
-        if (! $this->private && isset($config['options']['ACL'])) {
-            $args['ACL'] = $config['options']['ACL'];
-        }
+        ] + $options;
         try {
-            $putObject = [$disk->getClient(), 'putObject'];
-            // The AWS SDK is installed by applications that use the S3 driver.
-            if (! is_callable($putObject)) {
-                throw new RuntimeException('The S3 client cannot put thumbnail objects.');
-            }
             $putObject($args);
         } catch (Throwable $failure) {
             // A successful PUT can lose its response after the object was committed.

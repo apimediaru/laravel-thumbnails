@@ -1,8 +1,17 @@
 <?php
 
+use ApiMedia\Thumbnails\ThumbnailTarget;
 use App\Models\User;
+use Aws\Command;
+use Aws\Exception\AwsException;
+use Aws\MockHandler;
+use Aws\Result;
+use GuzzleHttp\Client;
+use GuzzleHttp\Psr7\Utils;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Support\Facades\Storage;
+use Psr\Http\Message\MessageInterface;
+use Psr\Http\Message\RequestInterface;
 use Spatie\MediaLibrary\MediaCollections\Models\Media;
 
 require getcwd().'/vendor/autoload.php';
@@ -11,18 +20,125 @@ $app->make(Kernel::class)->bootstrap();
 // Let uncaught acceptance failures set the PHP CLI exit status.
 restore_exception_handler();
 
-// This optional acceptance test uses an isolated prefix in a disposable S3 bucket.
+$mockConfig = [
+    'driver' => 's3', 'region' => 'us-east-1', 'bucket' => 'thumbnails-consumer',
+    'key' => 'test-key', 'secret' => 'test-secret', 'retries' => 0, 'throw' => true,
+];
+$allUsers = 'uri="http://acs.amazonaws.com/groups/global/AllUsers"';
+$assertHeader = static function (MessageInterface $message, string $name, string $value): void {
+    if ($message->getHeaderLine($name) !== $value) {
+        throw new RuntimeException('Unexpected S3 header '.$name.'.');
+    }
+};
+foreach ([
+    [[], false, '', ''],
+    [['visibility' => 'public'], false, 'public-read', ''],
+    [['visibility' => 'public', 'options' => ['ACL' => 'bucket-owner-full-control']], false, 'bucket-owner-full-control', ''],
+    [['visibility' => 'public', 'options' => ['GrantRead' => $allUsers]], false, '', $allUsers],
+    [['options' => ['ACL' => 'public-read', 'GrantRead' => $allUsers, 'GrantWriteACP' => $allUsers]], true, '', ''],
+] as [$config, $private, $acl, $readGrant]) {
+    $handler = new MockHandler([new Result]);
+    $disk = Storage::build($config + $mockConfig + ['handler' => $handler]);
+    (new ThumbnailTarget($disk, 'thumbnails', $private))->publish('variant', 'png', 'complete body', '');
+    $request = $handler->getLastRequest();
+    $assertHeader($request, 'x-amz-acl', $acl);
+    $assertHeader($request, 'x-amz-grant-read', $readGrant);
+    $assertHeader($request, 'x-amz-grant-write-acp', '');
+    $assertHeader($request, 'cache-control', $private ? 'private, no-store' : 'no-store');
+}
+
+$lost = new AwsException('Lost the PutObject response.', new Command('PutObject'), ['connection_error' => true]);
+foreach ([
+    [['ServerSideEncryption' => 'aws:kms', 'SSEKMSKeyId' => 'test-key-id', 'BucketKeyEnabled' => true], [
+        'x-amz-server-side-encryption' => 'aws:kms', 'x-amz-server-side-encryption-aws-kms-key-id' => 'test-key-id',
+        'x-amz-server-side-encryption-bucket-key-enabled' => 'true',
+    ], []],
+    [['SSECustomerAlgorithm' => 'AES256', 'SSECustomerKey' => str_repeat('K', 32)], [], [
+        'x-amz-server-side-encryption-customer-algorithm' => 'AES256',
+        'x-amz-server-side-encryption-customer-key' => base64_encode(str_repeat('K', 32)),
+        'x-amz-server-side-encryption-customer-key-md5' => base64_encode(md5(str_repeat('K', 32), binary: true)),
+    ]],
+] as [$encryption, $putHeaders, $sharedHeaders]) {
+    $payload = 'complete encrypted body';
+    $sharedHeaders['x-amz-expected-bucket-owner'] = '123456789012';
+    $handler = new MockHandler([
+        static function (Command $command, RequestInterface $request) use ($assertHeader, $lost, $payload, $putHeaders, $sharedHeaders): AwsException {
+            if ($command->getName() !== 'PutObject' || (string) $request->getBody() !== $payload) {
+                throw new RuntimeException('S3 did not receive a single PUT with the complete body.');
+            }
+            foreach ($putHeaders + $sharedHeaders as $name => $value) {
+                $assertHeader($request, $name, $value);
+            }
+            $assertHeader($request, 'x-amz-storage-class', 'STANDARD_IA');
+            $assertHeader($request, 'x-amz-meta-origin', 'thumbnails');
+            $assertHeader($request, 'x-amz-write-offset-bytes', '');
+            $assertHeader($request, 'content-length', (string) strlen($payload));
+            $assertHeader($request, 'content-type', 'image/png');
+            $assertHeader($request, 'content-md5', base64_encode(md5($payload, binary: true)));
+            $assertHeader($request, 'cache-control', 'no-store');
+
+            return $lost;
+        },
+        static function (Command $command, RequestInterface $request) use ($assertHeader, $payload, $putHeaders, $sharedHeaders): Result {
+            if ($command->getName() !== 'GetObject') {
+                throw new RuntimeException('Failed PUT did not check the stored object.');
+            }
+            foreach ($putHeaders as $name => $value) {
+                $assertHeader($request, $name, '');
+            }
+            foreach ($sharedHeaders as $name => $value) {
+                $assertHeader($request, $name, $value);
+            }
+
+            return new Result(['Body' => Utils::streamFor($payload)]);
+        },
+    ]);
+    $disk = Storage::build($mockConfig + ['handler' => $handler, 'options' => $encryption + [
+        'ExpectedBucketOwner' => '123456789012', 'StorageClass' => 'STANDARD_IA', 'Metadata' => ['origin' => 'thumbnails'],
+        'ContentType' => 'application/octet-stream', 'ContentLength' => 1, 'CacheControl' => 'public, max-age=60', 'WriteOffsetBytes' => 5,
+    ]]);
+    (new ThumbnailTarget($disk, 'thumbnails', false))->publish('variant', 'png', $payload, '');
+    if (count($handler) !== 0) {
+        throw new RuntimeException('Lost PutObject response was not reconciled by reading the object.');
+    }
+}
+
+$publicTarget = new ThumbnailTarget(Storage::build($mockConfig + ['root' => 'public']), 'thumbnails', false);
+$aliasedDisk = Storage::build($mockConfig + ['endpoint' => 'https://s3.us-east-1.amazonaws.com']);
+foreach (['public', 'public/nested', ''] as $directory) {
+    try {
+        (new ThumbnailTarget($aliasedDisk, $directory, true))->assertPrivateOutside($publicTarget);
+    } catch (RuntimeException $error) {
+        if ($error->getMessage() !== 'Private thumbnails require a separate non-public output disk.') {
+            throw $error;
+        }
+
+        continue;
+    }
+
+    throw new RuntimeException('Accepted an overlapping private location for the same S3 bucket through an endpoint alias.');
+}
+(new ThumbnailTarget($aliasedDisk, 'public-closed', true))->assertPrivateOutside($publicTarget);
+
+// The optional network acceptance test uses an isolated prefix in a disposable S3 bucket.
 $url = getenv('THUMBNAILS_PROBE_S3_URL');
+if ($url === false) {
+    return;
+}
+$publicUrl = getenv('THUMBNAILS_PROBE_S3_PUBLIC_URL');
 [$key, $secret] = explode(':', getenv('THUMBNAILS_PROBE_S3_CREDENTIALS'), 2);
 $bucket = basename($url);
 $prefix = 'thumbnail-consumer-'.bin2hex(random_bytes(6));
 config([
     'filesystems.disks.probe' => [
-        'driver' => 's3', 'region' => getenv('THUMBNAILS_PROBE_S3_REGION'),
+        'driver' => 's3', 'region' => getenv('THUMBNAILS_PROBE_S3_REGION') ?: 'us-east-1',
         'bucket' => $bucket, 'endpoint' => dirname($url), 'use_path_style_endpoint' => true,
         'key' => $key, 'secret' => $secret, 'root' => $prefix, 'throw' => true,
+        'url' => $publicUrl ?: null,
     ],
     'thumbnails.disk' => 'probe',
+    'thumbnails.public_source_disks' => ['probe'],
+    'thumbnails.state_directory' => sys_get_temp_dir().'/'.$prefix.'-state',
 ]);
 $disk = Storage::disk('probe');
 $source = tempnam(sys_get_temp_dir(), 's3-image');
@@ -38,12 +154,20 @@ try {
         throw new RuntimeException('S3 Media, direct disk and local input produced different bytes.');
     }
 
-    $public = thumb($source, 'w=4');
+    $public = thumb($media->getPathRelativeToRoot(), 'w=4', disk: 'probe');
     $url = $public->url();
     $files = $disk->files('thumbnails');
     if (! is_string($url) || count($files) !== 1 || $disk->get($files[0]) !== $bytes
         || $public->url(refresh: true) !== $url || $disk->files('thumbnails') !== $files) {
         throw new RuntimeException('Failed to publish and reuse the S3 variant.');
+    }
+    if ($publicUrl !== false) {
+        $response = (new Client)->get($url);
+        $assertHeader($response, 'cache-control', 'no-store');
+        $assertHeader($response, 'content-type', 'image/'.config('thumbnails.format'));
+        if ($response->getStatusCode() !== 200 || (string) $response->getBody() !== $bytes) {
+            throw new RuntimeException('Anonymous GET did not return the complete public S3 thumbnail.');
+        }
     }
 } finally {
     $disk->deleteDirectory('98');
