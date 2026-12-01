@@ -42,6 +42,8 @@ $jpegBytes = $photo->width(800)->format(Format::Jpeg)->quality(90)->bytes();
 
 В опубликованном `config/thumbnails.php` включите `http.enabled` и сопоставьте URL-префикс с диском оригиналов в `http.public_paths`, например `'/storage' => 'public'`. Теперь Nuxt может запросить файл `catalog/red.jpg` на этом диске по известному пути сайта. Для нового файла в том же каталоге достаточно его пути. HTTP поддерживает локальные и S3-диски.
 
+
+Для локального публичного диска задайте `visibility => 'public'` и сохраните оригинал с публичными разрешениями. Для постоянно публичных оригиналов S3 укажите имя диска и в `http.public_paths`, и в `public_source_disks`. Первый параметр определяет адрес для Nuxt, второй разрешает создание публичных копий с этого диска.
 ```vue
 <script setup lang="ts">
 const props = defineProps<{ photoPath: string }>()
@@ -65,6 +67,21 @@ const thumbnailUrl = computed(() => {
 Задайте в Nuxt `runtimeConfig.public.apiBase` с адресом Laravel, например `https://api.example.com`. Браузер получает байты изображения с соответствующим `Content-Type`. Для закрытых оригиналов запрос должен нести учётные данные, которые распознаёт приложение. Например, при общем origin тег `img` автоматически отправляет сессионную cookie.
 
 Если у приложения установлена Spatie Media Library, вместо пути можно передать `media`, например `/thumbnails?media=42&w=320`. Laravel ищет настроенную модель Media по её первичному ключу. Для строковой модели допустим, в частности, UUID. Сайт определяет право `thumbnails.view` для Media и для путей из `http.protected_paths`. Для закрытых путей правило получает относительный путь и имя диска. Для Media оно получает саму модель. Проверка выполняется и на готовой миниатюре. После отзыва права тот же GET вернёт 404. Используйте отдельный закрытый диск для приватных оригиналов. Если исходный файл уже опубликован веб-сервером или CDN, его прямой URL имеет собственные правила доступа.
+
+
+Например, для Media сайт может использовать существующую политику просмотра модели-владельца. Это правило из `AppServiceProvider::boot()` разрешает только те Media, чей владелец виден текущему пользователю.
+
+```php
+use App\Models\User;
+use Illuminate\Support\Facades\Gate;
+use Spatie\MediaLibrary\MediaCollections\Models\Media;
+
+Gate::define('thumbnails.view', static function (User $user, Media|string $source): bool {
+    return $source instanceof Media
+        && $source->model !== null
+        && $user->can('view', $source->model);
+});
+```
 
 | Настройка в `thumbnails.http` | Начальное значение | Что ограничивает |
 | --- | --- | --- |
