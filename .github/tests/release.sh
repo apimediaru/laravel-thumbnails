@@ -11,6 +11,24 @@ composer create-project --no-install --no-scripts --no-interaction laravel/larav
 cd "$tmp/app"
 composer config repositories.release path "$tmp/dist"
 COMPOSER_MIRROR_PATH_REPOS=1 composer require "$package:@dev" --update-no-dev --prefer-dist --no-interaction --no-progress
+php -r '
+require "vendor/autoload.php";
+$app = require "bootstrap/app.php";
+$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+$defaults = require "vendor/".$argv[1]."/config/thumbnails.php";
+if (config("thumbnails") !== $defaults) {
+    throw new RuntimeException("Package discovery did not register the default config.");
+}
+spl_autoload_register(static function (string $class): void {
+    if (str_starts_with($class, "Spatie\\Image\\")) {
+        throw new RuntimeException("Empty source requested image processing: ".$class);
+    }
+}, prepend: true);
+$request = thumb(null, "bad-option=1", disk: "missing")->width(-1)->watermark("missing");
+if ($request->url(refresh: true) !== null || $request->bytes() !== null) {
+    throw new RuntimeException("Unexpected empty source result.");
+}
+' "$package"
 php artisan vendor:publish --tag=thumbnails-config
 cmp "vendor/$package/config/thumbnails.php" config/thumbnails.php
 php -r '$config = require "config/thumbnails.php"; $config["placeholder"] = "/cached.svg"; file_put_contents("config/thumbnails.php", "<?php return ".var_export($config, true).";");'

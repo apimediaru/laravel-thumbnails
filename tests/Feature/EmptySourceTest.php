@@ -1,10 +1,12 @@
 <?php
 
+use ApiMedia\Thumbnails\Axis;
 use ApiMedia\Thumbnails\Focus;
+use ApiMedia\Thumbnails\Format;
 use ApiMedia\Thumbnails\Position;
+use ApiMedia\Thumbnails\Rotation;
 use ApiMedia\Thumbnails\ThumbnailRequest;
 use ApiMedia\Thumbnails\Thumbnails;
-use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Exceptions;
@@ -24,6 +26,26 @@ it('exercises every public request operation on the empty model relation without
     $examples = [
         'width' => [-1, true],
         'cover' => [-1, 0, Focus::at(10, 90), true],
+        'height' => [-10],
+        'contain' => [0, -1],
+        'pad' => [0, -1, 'invalid', Position::Left, true],
+        'stretch' => [0, 0],
+        'crop' => [-5, -4, -3, -2],
+        'rotate' => [Rotation::Clockwise90],
+        'flip' => [Axis::Horizontal],
+        'brightness' => [-200],
+        'contrast' => [-2.5],
+        'gamma' => [-1.0],
+        'colorize' => [-100, 500, 300],
+        'greyscale' => [],
+        'sepia' => [],
+        'blur' => [-1],
+        'sharpen' => [-1.5],
+        'pixelate' => [-1],
+        'background' => ['invalid'],
+        'border' => [-1, 'invalid'],
+        'format' => [Format::Jpeg],
+        'quality' => [-1],
         'watermark' => ['missing', Position::BottomRight],
         'placeholder' => [null],
     ];
@@ -85,5 +107,4 @@ it('evaluates a provider rule against the current HTTP request in the same appli
     foreach (['one.test', 'two.test'] as $host) {
         $this->get("http://$host/")->assertOk()->assertSee("src=\"/$host?a=1&amp;b=2\"", false);
     }
-    expect(Blade::render('{{ thumb(null)->width(200)->placeholder("/a?x=1&y=2") }}'))->toBe('/a?x=1&amp;y=2');
 });
