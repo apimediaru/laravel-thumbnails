@@ -169,3 +169,7 @@ find storage/app/public/thumbnails -type f | sort > "$tmp/public-after"
 cmp "$tmp/public-before" "$tmp/public-after"
 php "$scripts_dir/consumer-media.php" revoke
 expect_status 404 "$private_query" --user "$owner"
+stop_server
+
+composer require 'league/flysystem-aws-s3-v3:^3' --update-no-dev --prefer-dist --no-interaction --no-progress
+php "$scripts_dir/consumer-s3.php"
