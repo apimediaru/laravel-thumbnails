@@ -1,0 +1,57 @@
+{
+    "name": "apimediaru/laravel-package-starter",
+    "description": "A starter template for Laravel packages.",
+    "type": "library",
+    "license": "MIT",
+    "require": {
+        "php": "^8.4",
+        "illuminate/support": "^13.0",
+        "spatie/laravel-package-tools": "^1.93"
+    },
+    "require-dev": {
+        "larastan/larastan": "^3.13",
+        "laravel/pint": "^1.29",
+        "orchestra/testbench": "^11.0",
+        "pestphp/pest": "^4.4"
+    },
+    "autoload": {
+        "psr-4": {
+            "ApiMedia\\LaravelPackageStarter\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "ApiMedia\\LaravelPackageStarter\\Tests\\": "tests/"
+        }
+    },
+    "extra": {
+        "laravel": {
+            "providers": [
+                "ApiMedia\\LaravelPackageStarter\\LaravelPackageStarterServiceProvider"
+            ]
+        }
+    },
+    "scripts": {
+        "test": "pest",
+        "analyse": "phpstan analyse",
+        "lint": "pint --test",
+        "format": "pint",
+        "workbench:build": "testbench workbench:build",
+        "workbench:serve": [
+            "Composer\\Config::disableProcessTimeout",
+            "testbench serve --port=8000"
+        ]
+    },
+    "config": {
+        "sort-packages": true,
+        "allow-plugins": {
+            "pestphp/pest-plugin": true,
+            "php-http/discovery": true
+        }
+    },
+    "keywords": [
+        "laravel",
+        "package",
+        "starter"
+    ]
+}

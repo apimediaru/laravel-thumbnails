@@ -1,0 +1,15 @@
+laravel: '@testbench'
+
+env:
+  - CACHE_STORE=array
+  - SESSION_DRIVER=array
+
+providers:
+  - ApiMedia\LaravelPackageStarter\LaravelPackageStarterServiceProvider
+
+workbench:
+  start: /
+  install: true
+  discovers:
+    web: true
+    views: true

@@ -1,0 +1,11 @@
+/vendor/
+/composer.lock
+/.env
+/.phpstan-cache/
+/.phpunit.cache/
+/.phpunit.result.cache
+/workbench/.env
+/workbench/database/*.sqlite
+/workbench/public/build/
+/workbench/public/vendor/
+/workbench/storage/
