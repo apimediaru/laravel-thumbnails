@@ -49,6 +49,21 @@ try {
         }
         $previous = $url;
     }
+
+    imagejpeg($image, $source);
+    $path = 'catalog/cover.jpg';
+    $disk = Storage::disk('public');
+    $disk->put($path, file_get_contents($source), 'public');
+    $request = thumb($path, 'w=40&format=webp', disk: 'public');
+    $url = $request->url();
+    $bytes = $request->bytes();
+    $blade = Blade::render('{{ thumb($cover, \'w=40&format=webp\', disk: \'public\') }}', ['cover' => $path]);
+    if ($url === null || $blade !== e($url) || ! is_string($bytes) || $disk->get('thumbnails/'.basename($url)) !== $bytes) {
+        throw new RuntimeException('Blade and PHP must generate the same variant from the named disk.');
+    }
+    if (file_put_contents($argv[1], $bytes) !== strlen($bytes)) {
+        throw new RuntimeException('Could not write the expected public HTTP response.');
+    }
 } finally {
     unlink($source);
     unlink($watermark);

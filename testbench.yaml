@@ -12,6 +12,9 @@ workbench:
   install: true
   build:
     - storage:link
+    - thumbnails:workbench-fixtures
   discovers:
+    commands: true
+    config: true
     web: true
     views: true

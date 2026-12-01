@@ -18,3 +18,7 @@ curl --fail --silent --show-error "http://127.0.0.1:8000$path" | php -r '
 $dimensions = getimagesizefromstring(stream_get_contents(STDIN));
 exit($dimensions && array_slice($dimensions, 0, 3) === [200, 300, IMAGETYPE_WEBP] ? 0 : 1);
 '
+curl --fail --silent --show-error --max-time 10 'http://127.0.0.1:8000/thumbnails?src=/storage/catalog/cover.png&w=200' | php -r '
+$dimensions = getimagesizefromstring(stream_get_contents(STDIN));
+exit($dimensions && array_slice($dimensions, 0, 3) === [200, 75, IMAGETYPE_WEBP] ? 0 : 1);
+'

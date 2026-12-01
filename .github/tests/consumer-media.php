@@ -11,20 +11,43 @@ $app->make(Kernel::class)->bootstrap();
 // Let uncaught acceptance failures set the PHP CLI exit status.
 restore_exception_handler();
 
-// Hydrate an actual Media Library model, including its configured path generator.
-$media = (new Media)->newFromBuilder([
+if ($argv[1] === 'revoke') {
+    $media = Media::findOrFail(42);
+    $media->setCustomProperty('allow_thumbnail', false)->saveOrFail();
+    exit;
+}
+
+$media = new Media;
+$owner = User::query()->create([
+    'name' => 'Archive test',
+    'email' => 'archive@example.test',
+    'password' => 'archive-test',
+]);
+$media->forceFill([
     'id' => 42,
     'disk' => 'public',
+    'conversions_disk' => 'public',
     'file_name' => 'café.png',
     'model_type' => User::class,
+    'model_id' => $owner->id,
+    'collection_name' => 'cover',
+    'name' => 'café',
+    'mime_type' => 'image/png',
+    'manipulations' => [],
+    'custom_properties' => ['allow_thumbnail' => true],
+    'generated_conversions' => [],
+    'responsive_images' => [],
 ]);
-$path = $media->getPathRelativeToRoot();
 $image = imagecreatetruecolor(12, 9);
 imagefill($image, 0, 0, 0x223344);
 $source = tempnam(sys_get_temp_dir(), 'media-fixture');
 try {
     imagepng($image, $source);
-    Storage::disk('public')->put($path, file_get_contents($source));
+    $media->size = filesize($source);
+    $media->saveOrFail();
+    $media->refresh();
+    $path = $media->getPathRelativeToRoot();
+    Storage::disk('public')->put($path, file_get_contents($source), 'public');
     $direct = thumb($path, 'w=4', disk: 'public');
     $request = thumb($media)->width(4);
     $url = $direct->url();
@@ -35,6 +58,10 @@ try {
     [$width, $height] = getimagesizefromstring($bytes);
     if ([$width, $height] !== [4, 3]) {
         throw new RuntimeException('Unexpected Media dimensions.');
+    }
+    $bytes = thumb($media)->width(6)->bytes();
+    if (! is_string($bytes) || file_put_contents($argv[1], $bytes) !== strlen($bytes)) {
+        throw new RuntimeException('Could not write the expected private HTTP response.');
     }
 } finally {
     unlink($source);

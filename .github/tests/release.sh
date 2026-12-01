@@ -3,7 +3,38 @@ set -euo pipefail
 
 scripts_dir=$(cd "$(dirname "$0")" && pwd)
 tmp=$(mktemp -d)
-trap 'rm -rf "$tmp"' EXIT
+server=''
+stop_server() {
+    if [[ -n "$server" ]]; then
+        kill "$server" 2>/dev/null || true
+        wait "$server" 2>/dev/null || true
+        server=''
+    fi
+}
+cleanup() {
+    local status=$?
+    stop_server
+    if [[ "$status" != 0 && -f "$tmp/server.log" ]]; then
+        cat "$tmp/server.log" >&2
+    fi
+    rm -rf "$tmp"
+}
+trap cleanup EXIT
+base_url=http://127.0.0.1:8000
+start_server() {
+    php -S 127.0.0.1:8000 -t public public/index.php > "$tmp/server.log" 2>&1 &
+    server=$!
+    curl --fail --silent --show-error --retry 10 --retry-connrefused --retry-delay 1 --max-time 10 --output /dev/null "$base_url/up"
+}
+expect_status() {
+    local status
+    status=$(curl --silent --show-error --max-time 10 --dump-header "$tmp/headers" --output "$tmp/body" \
+        --write-out '%{http_code}' "$base_url/thumbnails?$2")
+    if [[ "$status" != "$1" ]]; then
+        echo "Expected thumbnail status $1 for $2, got $status." >&2
+        return 1
+    fi
+}
 mkdir "$tmp/dist"
 git archive HEAD | tar -xf - -C "$tmp/dist"
 package=$(composer show --self --name-only)
@@ -12,10 +43,14 @@ composer create-project --no-install --no-scripts --no-interaction laravel/larav
 cd "$tmp/app"
 composer config repositories.release path "$tmp/dist"
 COMPOSER_MIRROR_PATH_REPOS=1 composer require "$package:@dev" --update-no-dev --prefer-dist --no-interaction --no-progress
+cp .env.example .env
+export CACHE_STORE=file SESSION_DRIVER=array DB_CONNECTION=sqlite DB_DATABASE="$tmp/app/database/database.sqlite"
+php artisan key:generate
 php -r '
 require "vendor/autoload.php";
 $app = require "bootstrap/app.php";
 $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+restore_exception_handler();
 $defaults = require "vendor/".$argv[1]."/config/thumbnails.php";
 if (config("thumbnails") !== $defaults) {
     throw new RuntimeException("Package discovery did not register the default config.");
@@ -30,14 +65,24 @@ if ($request->url(refresh: true) !== null || $request->bytes() !== null) {
     throw new RuntimeException("Unexpected empty source result.");
 }
 ' "$package"
+test "$(php artisan route:list --path=thumbnails --json)" = '[]'
 php artisan vendor:publish --tag=thumbnails-config
 cmp "vendor/$package/config/thumbnails.php" config/thumbnails.php
-php -r '$config = require "config/thumbnails.php"; $config["placeholder"] = "/cached.svg"; file_put_contents("config/thumbnails.php", "<?php return ".var_export($config, true).";");'
+php -r '
+$config = require "config/thumbnails.php";
+$config["placeholder"] = "/cached.svg";
+$config["http"]["enabled"] = true;
+$config["http"]["public_paths"] = ["/storage" => "public"];
+$config["http"]["requests_per_minute"] = 3;
+file_put_contents("config/thumbnails.php", "<?php return ".var_export($config, true).";");
+'
 php artisan config:cache
+php artisan route:cache
 php -r '
 require "vendor/autoload.php";
 $app = require "bootstrap/app.php";
 $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+restore_exception_handler();
 $package = json_decode(file_get_contents("vendor/".$argv[1]."/composer.json"), true, flags: JSON_THROW_ON_ERROR);
 $providers = $package["extra"]["laravel"]["providers"] ?? [];
 if (! $providers) {
@@ -49,8 +94,8 @@ foreach ($providers as $provider) {
     }
 }
 $service = $app->make(ApiMedia\Thumbnails\Thumbnails::class);
-if (! $app->configurationIsCached() || class_exists(Spatie\MediaLibrary\MediaCollections\Models\Media::class)) {
-    throw new RuntimeException("Expected cached config and no Media Library.");
+if (! $app->configurationIsCached() || ! $app->routesAreCached() || class_exists(Spatie\MediaLibrary\MediaCollections\Models\Media::class)) {
+    throw new RuntimeException("Expected cached config and routes without Media Library.");
 }
 foreach (["/cached.svg", "/provider.svg", null] as $i => $expected) {
     if ($i > 0) {
@@ -62,8 +107,41 @@ foreach (["/cached.svg", "/provider.svg", null] as $i => $expected) {
 }
 ' "$package"
 
-php "$scripts_dir/consumer-blade.php"
+php "$scripts_dir/consumer-blade.php" "$tmp/public.webp"
+start_server
+expect_status 404 'media=42&w=6'
+php artisan cache:clear
+public_query='src=/storage/catalog/cover.jpg&w=40&format=webp'
+for _ in 1 2 3; do
+    expect_status 200 "$public_query"
+    cmp "$tmp/public.webp" "$tmp/body"
+done
+grep -Eiq '^Content-Type: image/webp[[:space:]]*$' "$tmp/headers"
+expect_status 429 "$public_query"
+grep -Eiq '^Retry-After: [1-9][0-9]*[[:space:]]*$' "$tmp/headers"
+stop_server
+php artisan cache:clear
 
 php artisan config:clear
+php artisan route:clear
 composer require 'spatie/laravel-medialibrary:^11' --update-no-dev --prefer-dist --no-interaction --no-progress
-php "$scripts_dir/consumer-media.php"
+cp "$scripts_dir/consumer-http-provider.php" app/Providers/AppServiceProvider.php
+touch "$DB_DATABASE"
+php artisan vendor:publish --tag=medialibrary-migrations
+php artisan migrate --force
+php artisan config:cache
+php artisan route:cache
+php "$scripts_dir/consumer-media.php" "$tmp/private.webp"
+find storage/app/public/thumbnails -type f | sort > "$tmp/public-before"
+start_server
+expect_status 200 'media=42&w=6'
+grep -Eiq '^Content-Type: image/webp[[:space:]]*$' "$tmp/headers"
+grep -Eiq '^Cache-Control:.*\bno-store\b' "$tmp/headers"
+grep -Eiq '^Cache-Control:.*\bprivate\b' "$tmp/headers"
+cmp "$tmp/private.webp" "$tmp/body"
+variant=$(find storage/app/private/thumbnails-private -type f -name '*.webp')
+cmp "$tmp/private.webp" "$variant"
+find storage/app/public/thumbnails -type f | sort > "$tmp/public-after"
+cmp "$tmp/public-before" "$tmp/public-after"
+php "$scripts_dir/consumer-media.php" revoke
+expect_status 404 'media=42&w=6'

@@ -13,6 +13,7 @@
             <img src="{{ thumb($cover)->cover(200, 300, Position::Top, upscale: true) }}" width="200" height="300" alt="Горы и закат">
             <figcaption>Кадр 200 × 300 из горизонтального оригинала 400 × 150.</figcaption>
         </figure>
+        <a href="/thumbnails?src=/storage/catalog/cover.png&amp;w=200">Миниатюра через HTTP</a>
         <a href="/">Статья без обложки</a>
     </main>
 </body>
