@@ -6,4 +6,8 @@ return [
     'placeholder' => null,
     'disk' => 'public',
     'directory' => 'thumbnails',
+    'private_disk' => 'local',
+    'private_directory' => 'thumbnails-private',
+    'state_directory' => null,
+    'watermarks' => [],
 ];

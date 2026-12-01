@@ -2,9 +2,9 @@
 
 namespace ApiMedia\Thumbnails;
 
-enum Format
+enum Format: string
 {
-    case Jpeg;
-    case Png;
-    case Webp;
+    case Jpeg = 'jpeg';
+    case Png = 'png';
+    case Webp = 'webp';
 }

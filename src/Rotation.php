@@ -2,9 +2,9 @@
 
 namespace ApiMedia\Thumbnails;
 
-enum Rotation
+enum Rotation: int
 {
-    case Clockwise90;
-    case HalfTurn;
-    case Counterclockwise90;
+    case Clockwise90 = 90;
+    case HalfTurn = 180;
+    case Counterclockwise90 = 270;
 }

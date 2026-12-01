@@ -21,6 +21,6 @@ final class Thumbnails
 
     public function for(string|Media|null $source, ?string $query = null, ?string $disk = null, string|Closure|null $placeholder = null): ThumbnailRequest
     {
-        return new ThumbnailRequest($source, func_num_args() >= 4 ? $placeholder : $this->defaultPlaceholder);
+        return new ThumbnailRequest($source, func_num_args() >= 4 ? $placeholder : $this->defaultPlaceholder, $query, $disk);
     }
 }

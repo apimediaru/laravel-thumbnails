@@ -2,8 +2,8 @@
 
 namespace ApiMedia\Thumbnails;
 
-enum Axis
+enum Axis: string
 {
-    case Horizontal;
-    case Vertical;
+    case Horizontal = 'horizontal';
+    case Vertical = 'vertical';
 }
