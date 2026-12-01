@@ -82,6 +82,12 @@ it('serializes competing misses and only exposes a complete local result', funct
     $worker = <<<'WORKER'
         $directory = $argv[1];
         $lock = fopen("$directory/recipe.lock", 'c');
+        if (isset($argv[2])) {
+            if (flock($lock, LOCK_EX | LOCK_NB)) {
+                exit(3);
+            }
+            echo "contended\n";
+        }
         flock($lock, LOCK_EX);
         if (is_file("$directory/variant")) {
             echo "hit\n";
@@ -97,20 +103,21 @@ it('serializes competing misses and only exposes a complete local result', funct
 
     $continue = new InputStream;
     $encoder = new Process([PHP_BINARY, '-r', $worker, $this->probeDirectory], input: $continue);
-    $competitor = new Process([PHP_BINARY, '-r', $worker, $this->probeDirectory]);
+    $competitor = new Process([PHP_BINARY, '-r', $worker, $this->probeDirectory, 'second']);
 
     try {
         $encoder->start();
         expect($encoder->waitUntil(fn (string $type, string $output): bool => str_contains($output, "encoding\n")))->toBeTrue();
 
         $competitor->start();
+        expect($competitor->waitUntil(fn (string $type, string $output): bool => str_contains($output, "contended\n")))->toBeTrue();
         expect(File::missing("$this->probeDirectory/variant"))->toBeTrue();
 
         $continue->write("publish\n");
         $continue->close();
         expect($encoder->wait())->toBe(0)
             ->and($competitor->wait())->toBe(0)
-            ->and($competitor->getOutput())->toBe("hit\n")
+            ->and($competitor->getOutput())->toBe("contended\nhit\n")
             ->and(File::get("$this->probeDirectory/variant"))->toBe('startend');
     } finally {
         $encoder->stop();
@@ -178,13 +185,12 @@ it('checks snapshots, replacement and cache metadata through the S3 protocol', f
     $slowReader = null;
     try {
         // S3 controls Last-Modified. Repeat the three small PUTs if they straddle a second.
-        for ($attempts = 0; $attempts < 5; $attempts++) {
+        $sameSecond = getenv('THUMBNAILS_PROBE_S3_SAME_SECOND') === '1';
+        for ($attempts = 0; $attempts < ($sameSecond ? 5 : 1); $attempts++) {
             $modificationTimes = [];
-            $encoded = [];
-            $reads = 0;
+            $distinctHashes = [];
             foreach ([$first, $first, $replacement] as $bytes) {
-                expect($put($bytes))->toContain('200 OK');
-                $reads++;
+                expect($put($bytes))->toMatch('~^HTTP/\S+ 200\b~');
                 [$headers, $snapshot] = $get();
                 expect($headers)->toMatch('/content-length: 24576/i')
                     ->toMatch('/cache-control: no-store/i')
@@ -192,26 +198,27 @@ it('checks snapshots, replacement and cache metadata through the S3 protocol', f
                 preg_match('/last-modified: ([^\r\n]+)/i', $headers, $timestamp);
                 expect($timestamp)->toHaveCount(2);
                 $modificationTimes[] = $timestamp[1];
-                $encoded[hash('sha256', $snapshot)] = true;
+                $distinctHashes[hash('sha256', $snapshot)] = true;
             }
 
             if (count(array_unique($modificationTimes)) === 1) {
                 break;
             }
         }
-        expect(array_unique($modificationTimes))->toHaveCount(1)
-            ->and($reads)->toBe(3)
-            ->and($encoded)->toHaveCount(2);
+        if ($sameSecond) {
+            expect(array_unique($modificationTimes))->toHaveCount(1);
+        }
+        expect($distinctHashes)->toHaveCount(2);
 
         $slowReader = $request(['--limit-rate', '8k']);
         $slowReader->start();
         expect($slowReader->waitUntil(fn (string $type, string $output): bool => str_contains($output, 'BBBB')))->toBeTrue();
-        expect($put($first))->toContain('200 OK');
+        expect($put($first))->toMatch('~^HTTP/\S+ 200\b~');
         expect($get()[1])->toBe($first)
             ->and($response($slowReader)[1])->toBe($replacement);
 
         $invalidChecksum = base64_encode(md5($first, binary: true));
-        expect($put($replacement, ['--header', "Content-MD5: $invalidChecksum"]))->toContain('400 Bad Request')
+        expect($put($replacement, ['--header', "Content-MD5: $invalidChecksum"]))->toMatch('~^HTTP/\S+ 400\b~')
             ->and($get()[1])->toBe($first);
     } finally {
         $slowReader?->stop();

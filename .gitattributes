@@ -8,3 +8,6 @@
 /phpunit.xml export-ignore
 /testbench.yaml export-ignore
 /pint.json export-ignore
+
+/docs/geometry.md export-ignore
+/docs/storage.md export-ignore
