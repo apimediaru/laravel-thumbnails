@@ -4,7 +4,10 @@ includes:
 
 parameters:
     level: 5
+    scanFiles:
+        - tests/analysis/Media.stub
     paths:
         - src
         - workbench/routes
+        - workbench/app
     tmpDir: .phpstan-cache

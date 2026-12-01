@@ -1,0 +1,6 @@
+<?php
+
+namespace Spatie\MediaLibrary\MediaCollections\Models;
+
+// Type information for the optional dependency, never autoloaded.
+class Media extends \Illuminate\Database\Eloquent\Model {}

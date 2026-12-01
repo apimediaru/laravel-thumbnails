@@ -1,5 +1,5 @@
 <?php
 
-use ApiMedia\LaravelPackageStarter\Tests\TestCase;
+use ApiMedia\Thumbnails\Tests\TestCase;
 
 pest()->extend(TestCase::class)->in('Feature');

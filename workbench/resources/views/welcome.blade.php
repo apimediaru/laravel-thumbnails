@@ -1,4 +1,3 @@
-@use('ApiMedia\LaravelPackageStarter\LaravelPackageStarterServiceProvider')
 <!doctype html>
 <html lang="ru">
 <head>
@@ -8,8 +7,11 @@
 </head>
 <body>
     <main>
-        <h1>Workbench</h1>
-        <p>{{ config(LaravelPackageStarterServiceProvider::NAME.'.message') }}</p>
+        <h1>{{ $article->title }}</h1>
+        @php($cover = thumb($article->cover?->path)->width(200))
+        @if ($url = $cover->url())
+            <img src="{{ $url }}" alt="">
+        @endif
     </main>
 </body>
 </html>

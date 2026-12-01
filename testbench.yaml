@@ -5,7 +5,7 @@ env:
   - SESSION_DRIVER=array
 
 providers:
-  - ApiMedia\LaravelPackageStarter\LaravelPackageStarterServiceProvider
+  - ApiMedia\Thumbnails\ThumbnailsServiceProvider
 
 workbench:
   start: /

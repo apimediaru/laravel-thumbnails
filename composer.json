@@ -1,11 +1,12 @@
 {
-    "name": "apimediaru/laravel-package-starter",
-    "description": "A starter template for Laravel packages.",
+    "name": "apimediaru/laravel-thumbnails",
+    "description": "Laravel thumbnail requests for Blade and PHP.",
     "type": "library",
     "license": "MIT",
     "require": {
         "php": "^8.3",
         "illuminate/support": "^13.0",
+        "spatie/image": "^3",
         "spatie/laravel-package-tools": "^1.93"
     },
     "require-dev": {
@@ -16,18 +17,22 @@
     },
     "autoload": {
         "psr-4": {
-            "ApiMedia\\LaravelPackageStarter\\": "src/"
-        }
+            "ApiMedia\\Thumbnails\\": "src/"
+        },
+        "files": [
+            "src/helpers.php"
+        ]
     },
     "autoload-dev": {
         "psr-4": {
-            "ApiMedia\\LaravelPackageStarter\\Tests\\": "tests/"
+            "ApiMedia\\Thumbnails\\Tests\\": "tests/",
+            "Workbench\\App\\": "workbench/app/"
         }
     },
     "extra": {
         "laravel": {
             "providers": [
-                "ApiMedia\\LaravelPackageStarter\\LaravelPackageStarterServiceProvider"
+                "ApiMedia\\Thumbnails\\ThumbnailsServiceProvider"
             ]
         }
     },
@@ -55,7 +60,7 @@
     },
     "keywords": [
         "laravel",
-        "package",
-        "starter"
+        "thumbnails",
+        "blade"
     ]
 }

@@ -1,6 +1,6 @@
 <?php
 
-namespace ApiMedia\LaravelPackageStarter\Tests;
+namespace ApiMedia\Thumbnails\Tests;
 
 use Orchestra\Testbench\Concerns\WithWorkbench;
 use Orchestra\Testbench\TestCase as OrchestraTestCase;

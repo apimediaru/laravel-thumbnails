@@ -1,18 +1,8 @@
 <?php
 
-use ApiMedia\LaravelPackageStarter\LaravelPackageStarterServiceProvider;
-use Illuminate\Support\Facades\Config;
+it('renders an article without a cover in Blade', function (): void {
+    $this->get('/')->assertOk()->assertSee('Статья без обложки')->assertDontSee('<img', false);
 
-it('displays the message registered by the package', function (): void {
-    $this->get('/')
-        ->assertOk()
-        ->assertSee('Пакет подключён и готов к разработке.');
-});
-
-it('uses the configured message', function (): void {
-    Config::set(LaravelPackageStarterServiceProvider::NAME.'.message', 'Сообщение из конфигурации');
-
-    $this->get('/')
-        ->assertOk()
-        ->assertSee('Сообщение из конфигурации');
+    config(['thumbnails.placeholder' => '/cover.svg?x=1&y=2']);
+    $this->get('/')->assertOk()->assertSee('src="/cover.svg?x=1&amp;y=2"', false);
 });

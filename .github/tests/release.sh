@@ -11,6 +11,10 @@ composer create-project --no-install --no-scripts --no-interaction laravel/larav
 cd "$tmp/app"
 composer config repositories.release path "$tmp/dist"
 COMPOSER_MIRROR_PATH_REPOS=1 composer require "$package:@dev" --update-no-dev --prefer-dist --no-interaction --no-progress
+php artisan vendor:publish --tag=thumbnails-config
+cmp "vendor/$package/config/thumbnails.php" config/thumbnails.php
+php -r '$config = require "config/thumbnails.php"; $config["placeholder"] = "/cached.svg"; file_put_contents("config/thumbnails.php", "<?php return ".var_export($config, true).";");'
+php artisan config:cache
 php -r '
 require "vendor/autoload.php";
 $app = require "bootstrap/app.php";
@@ -25,9 +29,16 @@ foreach ($providers as $provider) {
         throw new RuntimeException("Laravel did not boot ".$provider);
     }
 }
-$key = $argv[2];
-$defaults = require "vendor/".$argv[1]."/config/".$key.".php";
-if ($app["config"]->get($key.".message") !== $defaults["message"]) {
-    throw new RuntimeException("Package defaults missing after discovery.");
+$service = $app->make(ApiMedia\Thumbnails\Thumbnails::class);
+if (! $app->configurationIsCached() || class_exists(Spatie\MediaLibrary\MediaCollections\Models\Media::class)) {
+    throw new RuntimeException("Expected cached config and no Media Library.");
 }
-' "$package" apimediaru--laravel-package-starter
+foreach (["/cached.svg", "/provider.svg", null] as $i => $expected) {
+    if ($i > 0) {
+        $service->setDefaultPlaceholder($expected);
+    }
+    if (thumb_url(null) !== $expected || thumb_url(null, placeholder: "/local.svg") !== "/local.svg" || thumb_url(null, placeholder: null) !== null) {
+        throw new RuntimeException("Placeholder precedence failed with cached config.");
+    }
+}
+' "$package"
