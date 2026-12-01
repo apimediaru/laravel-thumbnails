@@ -36,7 +36,11 @@
         "analyse": "phpstan analyse",
         "lint": "pint --test",
         "format": "pint",
-        "workbench:build": "testbench workbench:build",
+        "workbench:build": [
+            "@php workbench/setup.php",
+            "testbench workbench:sync-skeleton",
+            "testbench workbench:build"
+        ],
         "workbench:serve": [
             "Composer\\Config::disableProcessTimeout",
             "testbench serve --port=8000"

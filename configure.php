@@ -26,13 +26,15 @@ try {
     $fail('Укажите синтаксически допустимые PHP namespace и класс провайдера.');
 }
 
-[, $slug] = explode('/', $name, 2);
+// Composer names allow neither a double hyphen in the vendor nor a double underscore.
+$configKey = strtr($name, ['/' => '--', '.' => '__']);
 
 $files = [
     'composer.json' => 'composer.json',
     'README.md' => 'README.md',
+    '.github/tests/release.sh' => '.github/tests/release.sh',
     'src/LaravelPackageStarterServiceProvider.php' => "src/$provider.php",
-    'config/laravel-package-starter.php' => "config/$slug.php",
+    'config/apimediaru--laravel-package-starter.php' => "config/$configKey.php",
     'testbench.yaml' => 'testbench.yaml',
     'tests/Pest.php' => 'tests/Pest.php',
     'tests/TestCase.php' => 'tests/TestCase.php',
@@ -46,7 +48,7 @@ $replacements = [
     'ApiMedia\\\\LaravelPackageStarter' => $namespaceInJson,
     'ApiMedia\\LaravelPackageStarter' => $namespace,
     'LaravelPackageStarterServiceProvider' => $provider,
-    'laravel-package-starter' => $slug,
+    'apimediaru--laravel-package-starter' => $configKey,
     '# Laravel Package Starter' => "# $name",
 ];
 

@@ -6,7 +6,7 @@ use Spatie\LaravelPackageTools as PackageTools;
 
 final class LaravelPackageStarterServiceProvider extends PackageTools\PackageServiceProvider
 {
-    public const NAME = 'laravel-package-starter';
+    public const NAME = 'apimediaru--laravel-package-starter';
 
     public function configurePackage(PackageTools\Package $package): void
     {
