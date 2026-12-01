@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+scripts_dir=$(cd "$(dirname "$0")" && pwd)
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 mkdir "$tmp/dist"
@@ -60,3 +61,7 @@ foreach (["/cached.svg", "/provider.svg", null] as $i => $expected) {
     }
 }
 ' "$package"
+
+php artisan config:clear
+composer require 'spatie/laravel-medialibrary:^11' --update-no-dev --prefer-dist --no-interaction --no-progress
+php "$scripts_dir/consumer-media.php"

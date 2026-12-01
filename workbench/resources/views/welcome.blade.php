@@ -12,6 +12,7 @@
         @if ($url = $cover->url())
             <img src="{{ $url }}" alt="">
         @endif
+        <a href="/portrait">Пример портретной обложки</a>
     </main>
 </body>
 </html>

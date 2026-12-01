@@ -10,6 +10,8 @@ providers:
 workbench:
   start: /
   install: true
+  build:
+    - storage:link
   discovers:
     web: true
     views: true
