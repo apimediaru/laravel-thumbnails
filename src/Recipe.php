@@ -162,7 +162,7 @@ final class Recipe
             throw new InvalidRecipe("Expected a decimal in [$min, $max].");
         }
 
-        return (float) $value;
+        return (float) $value === 0.0 ? 0.0 : (float) $value;
     }
 
     private static function color(mixed $value): string

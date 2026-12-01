@@ -12,6 +12,8 @@ it('canonicalizes aliases, scalar types, focus anchors and neutral operations be
     ] as $query) {
         expect(Recipe::normalize($query))->toBe($expected);
     }
+    expect(json_encode(Recipe::normalize('w=3&h=4&fit=cover&focus=-0,-0')))
+        ->toBe(json_encode(Recipe::normalize('w=3&h=4&zc=TL')));
     expect(Recipe::normalize('contrast=18.5'))->toBe(Recipe::normalize('contrast=18'))
         ->and(Recipe::normalize('contrast=-18.5'))->toBe(Recipe::normalize('contrast=-18'));
 });
