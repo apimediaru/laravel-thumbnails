@@ -9,6 +9,9 @@ use Aws\Result;
 use GuzzleHttp\Client;
 use GuzzleHttp\Psr7\Utils;
 use Illuminate\Contracts\Console\Kernel;
+use Illuminate\Contracts\Http\Kernel as HttpKernel;
+use Illuminate\Foundation\Bootstrap\LoadConfiguration;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Psr\Http\Message\MessageInterface;
 use Psr\Http\Message\RequestInterface;
@@ -16,6 +19,14 @@ use Spatie\MediaLibrary\MediaCollections\Models\Media;
 
 require getcwd().'/vendor/autoload.php';
 $app = require getcwd().'/bootstrap/app.php';
+$app->afterBootstrapping(LoadConfiguration::class, static function (): void {
+    config([
+        'thumbnails.http.enabled' => true,
+        'thumbnails.http.public_paths' => ['/assets' => 'probe'],
+        'thumbnails.http.middleware' => [],
+        'cache.default' => 'array',
+    ]);
+});
 $app->make(Kernel::class)->bootstrap();
 // Let uncaught acceptance failures set the PHP CLI exit status.
 restore_exception_handler();
@@ -160,6 +171,15 @@ try {
     if (! is_string($url) || count($files) !== 1 || $disk->get($files[0]) !== $bytes
         || $public->url(refresh: true) !== $url || $disk->files('thumbnails') !== $files) {
         throw new RuntimeException('Failed to publish and reuse the S3 variant.');
+    }
+    $kernel = $app->make(HttpKernel::class);
+    foreach ([$media->getPathRelativeToRoot() => 200, 'absent.png' => 404, $files[0] => 404] as $path => $status) {
+        $request = Request::create('/thumbnails?'.http_build_query(['src' => '/assets/'.$path, 'w' => 4]));
+        $response = $kernel->handle($request);
+        $kernel->terminate($request, $response);
+        if ($response->getStatusCode() !== $status || ($status === 200 && $response->getContent() !== $bytes)) {
+            throw new RuntimeException("Unexpected HTTP response for the S3 source $path.");
+        }
     }
     if ($publicUrl !== false) {
         $response = (new Client)->get($url);
