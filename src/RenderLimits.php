@@ -5,7 +5,7 @@ namespace ApiMedia\Thumbnails;
 /** @internal Check bounds before allocating the decoder, intermediate and output surfaces. */
 final readonly class RenderLimits
 {
-    public function __construct(public int $inputPixels, public int $outputPixels, public int $side) {}
+    public function __construct(public int $inputPixels, public int $outputPixels, public int $side, public ?int $inputBytes = null) {}
 
     public function checkSource(int $width, int $height): void
     {

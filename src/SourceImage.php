@@ -4,6 +4,7 @@ namespace ApiMedia\Thumbnails;
 
 use Closure;
 use Illuminate\Filesystem\AwsS3V3Adapter;
+use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Filesystem\LocalFilesystemAdapter as LocalDisk;
 use Illuminate\Support\Facades\Storage;
 use InvalidArgumentException;
@@ -15,9 +16,9 @@ use Spatie\MediaLibrary\MediaCollections\Models\Media;
 /** @internal The identity excludes metadata so deleted sources retain their family key. */
 final readonly class SourceImage
 {
-    private function __construct(public string $path, public ?string $disk) {}
+    private function __construct(public string $path, public ?string $disk, private bool $http) {}
 
-    public static function from(string|Media $source, ?string $disk = null): self
+    public static function from(string|Media $source, ?string $disk = null, bool $http = false): self
     {
         if ($source instanceof Media) {
             $disk = $source->disk;
@@ -30,10 +31,10 @@ final readonly class SourceImage
             }
 
             // A preceding symlink can change where ".." goes.
-            return new self(preg_replace('~/+(?:\./+)*~', '/', $source) ?? $source, null);
+            return new self(preg_replace('~/+(?:\./+)*~', '/', $source) ?? $source, null, $http);
         }
 
-        return new self((new WhitespacePathNormalizer)->normalizePath($source), $disk);
+        return new self((new WhitespacePathNormalizer)->normalizePath($source), $disk, $http);
     }
 
     /** @return array{'local',string}|array{'s3'|'disk',string,string} */
@@ -58,9 +59,10 @@ final readonly class SourceImage
      * @param  Closure(string,string): T  $use  Receives the temp path and its SHA-256.
      * @return T
      */
-    public function snapshot(Closure $use, bool $requirePublic = false): mixed
+    public function snapshot(Closure $use, bool $requirePublic = false, ?RenderLimits $limits = null): mixed
     {
-        [$input, $assertPublic] = $this->open($requirePublic);
+        $byteLimit = $limits?->inputBytes;
+        [$input, $assertAccess] = $this->http ? $this->openHttp($requirePublic) : $this->open($requirePublic);
         try {
             $temporary = tmpfile();
             if ($temporary === false) {
@@ -68,15 +70,21 @@ final readonly class SourceImage
             }
             try {
                 $before = fstat($input);
-                $assertPublic?->__invoke($before);
+                $assertAccess?->__invoke($before);
                 $hash = hash_init('sha256');
                 $length = 0;
                 while (! feof($input)) {
                     $chunk = fread($input, 65536);
-                    if ($chunk === false || ($chunk === '' && ! feof($input)) || fwrite($temporary, $chunk) !== strlen($chunk)) {
+                    if ($chunk === false || ($chunk === '' && ! feof($input))) {
                         throw new RuntimeException('Incomplete source snapshot.');
                     }
                     $length += strlen($chunk);
+                    if ($byteLimit !== null && $length > $byteLimit) {
+                        throw new InvalidRecipe('Source exceeds the byte limit.');
+                    }
+                    if (fwrite($temporary, $chunk) !== strlen($chunk)) {
+                        throw new RuntimeException('Cannot write the image snapshot.');
+                    }
                     hash_update($hash, $chunk);
                 }
                 if (! fflush($temporary)) {
@@ -84,7 +92,7 @@ final readonly class SourceImage
                 }
                 if (is_array($before) && ($before['mode'] & 0170000) === 0100000) {
                     $after = fstat($input);
-                    $assertPublic?->__invoke($after);
+                    $assertAccess?->__invoke($after);
                     if (! $after || $length !== $before['size'] || $before['size'] !== $after['size']
                         || $before['mtime'] !== $after['mtime'] || $before['ctime'] !== $after['ctime']) {
                         throw new RuntimeException('The source changed while taking its snapshot.');
@@ -116,12 +124,7 @@ final readonly class SourceImage
                 $path = $disk->path($this->path);
                 $root = null;
                 if ($requirePublic) {
-                    $config = $disk->getConfig();
-                    $mode = $config['permissions']['file']['public'] ?? 0644;
-                    if (($config['visibility'] ?? null) !== 'public' || ! is_int($mode)
-                        || $mode < 0 || $mode > 07777 || $mode === ($config['permissions']['file']['private'] ?? 0600)) {
-                        throw new SourceAccessDenied('Public thumbnails require an explicitly public local source disk with distinct file modes.');
-                    }
+                    $mode = self::publicMode($disk);
                     $root = $disk->path('');
                     $assertPublic = static function (array|false $stat) use ($path, $root, $mode): void {
                         self::assertPublicFile($path, $root, $mode, $stat);
@@ -141,6 +144,113 @@ final readonly class SourceImage
         }
 
         return [$stream, $assertPublic];
+    }
+
+    /** @return array{resource, ?Closure(array|false): void} */
+    private function openHttp(bool $requirePublic): array
+    {
+        if ($this->disk === null || $this->disk === '') {
+            throw new SourceAccessDenied('HTTP thumbnails require a named source disk.');
+        }
+
+        $disk = Storage::disk($this->disk);
+        $assertAccess = null;
+        if ($disk->getAdapter() instanceof LocalFilesystemAdapter) {
+            $root = $disk->path('');
+            $publicMode = $requirePublic ? self::publicMode($disk) : null;
+            $current = $this->httpLocalStat($root);
+            if ($publicMode !== null && ($current['mode'] & 0177777) !== (0100000 | $publicMode)) {
+                throw new SourceAccessDenied('The HTTP source file is not public.');
+            }
+            $assertAccess = function (array|false $opened) use ($root, $publicMode): void {
+                $current = $this->httpLocalStat($root);
+                if ($opened === false || $opened['dev'] !== $current['dev'] || $opened['ino'] !== $current['ino']
+                    || $opened['mode'] !== $current['mode'] || ($publicMode !== null && ($opened['mode'] & 0177777) !== (0100000 | $publicMode))) {
+                    throw new SourceAccessDenied('Cannot verify access to the open source file.');
+                }
+            };
+        } else {
+            if (! $disk instanceof AwsS3V3Adapter) {
+                throw new SourceAccessDenied('HTTP thumbnail sources require a local or S3 disk.');
+            }
+            if ($requirePublic && ! in_array($this->disk, config('thumbnails.public_source_disks', []), true)) {
+                throw new SourceAccessDenied('Public thumbnails require an explicitly public source namespace.');
+            }
+            if (! $disk->fileExists($this->path)) {
+                throw new MissingSource('The disk image file is missing.');
+            }
+        }
+
+        $identity = $this->quotaIdentity();
+        foreach ([['disk', 'directory'], ['private_disk', 'private_directory']] as [$diskConfig, $directoryConfig]) {
+            $output = new ThumbnailTarget(
+                Storage::disk(config('thumbnails.'.$diskConfig)), config('thumbnails.'.$directoryConfig), $diskConfig === 'private_disk',
+            );
+            if ($output->containsSource($identity)) {
+                throw new SourceAccessDenied('A thumbnail output cannot be used as an HTTP source.');
+            }
+        }
+        if ($identity[0] === 'local' && ThumbnailFiles::contains(
+            ThumbnailFiles::canonicalPath(config('thumbnails.state_directory') ?? storage_path('app/.thumbnail-state')), $identity[1],
+        )) {
+            throw new SourceAccessDenied('Thumbnail state cannot be used as an HTTP source.');
+        }
+
+        $stream = $disk->getDriver()->readStream($this->path);
+        if (! is_resource($stream)) {
+            throw new RuntimeException('Cannot open the HTTP image stream.');
+        }
+
+        return [$stream, $assertAccess];
+    }
+
+    /** @return array<int|string,int> */
+    private function httpLocalStat(string $root): array
+    {
+        clearstatcache(true);
+        $current = realpath($root);
+        if ($current === false || ! is_dir($current)) {
+            throw new RuntimeException('Cannot resolve the HTTP source disk root.');
+        }
+
+        $parts = explode('/', $this->path);
+        $last = count($parts) - 1;
+        foreach ($parts as $index => $part) {
+            if ($part === '' || $part === '.' || $part === '..') {
+                throw new SourceAccessDenied('Cannot use an ambiguous HTTP source path.');
+            }
+            if (! is_executable($current)) {
+                throw new RuntimeException('Cannot traverse the HTTP source directory.');
+            }
+            $current = rtrim($current, '/').'/'.$part;
+            $stat = @lstat($current);
+            if ($stat === false) {
+                throw new MissingSource('The local HTTP image file is missing.');
+            }
+
+            $expected = $index === $last ? 0100000 : 0040000;
+            if (($stat['mode'] & 0170000) !== $expected) {
+                throw new SourceAccessDenied('HTTP source paths require regular files without symbolic links.');
+            }
+        }
+
+        if (realpath($current) !== $current) {
+            throw new SourceAccessDenied('Cannot verify the canonical HTTP source path.');
+        }
+
+        return $stat;
+    }
+
+    private static function publicMode(FilesystemAdapter $disk): int
+    {
+        $config = $disk->getConfig();
+        $mode = $config['permissions']['file']['public'] ?? 0644;
+        if (($config['visibility'] ?? null) !== 'public' || ! is_int($mode)
+            || $mode < 0 || $mode > 07777 || $mode === ($config['permissions']['file']['private'] ?? 0600)) {
+            throw new SourceAccessDenied('Public thumbnails require an explicitly public local source disk with distinct file modes.');
+        }
+
+        return $mode;
     }
 
     private static function canonicalLocal(string $path, ?string $root = null, bool $allowMissing = false): string

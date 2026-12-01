@@ -2,6 +2,8 @@
 
 namespace ApiMedia\Thumbnails;
 
+use ApiMedia\Thumbnails\Http\ThumbnailController;
+use Illuminate\Support\Facades\Route;
 use Spatie\LaravelPackageTools as PackageTools;
 
 final class ThumbnailsServiceProvider extends PackageTools\PackageServiceProvider
@@ -11,6 +13,20 @@ final class ThumbnailsServiceProvider extends PackageTools\PackageServiceProvide
     public function packageRegistered(): void
     {
         $this->app->singleton(Thumbnails::class);
+
+        if (! $this->app->configurationIsCached()) {
+            $defaults = require __DIR__.'/../config/thumbnails.php';
+            config(['thumbnails.http' => array_replace($defaults['http'], config('thumbnails.http', []))]);
+        }
+    }
+
+    public function packageBooted(): void
+    {
+        if (config('thumbnails.http.enabled') === true && ! $this->app->routesAreCached()) {
+            Route::get('/thumbnails', ThumbnailController::class)
+                ->middleware(config('thumbnails.http.middleware'))
+                ->name('thumbnails.show');
+        }
     }
 
     public function configurePackage(PackageTools\Package $package): void

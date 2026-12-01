@@ -1,0 +1,90 @@
+<?php
+
+namespace ApiMedia\Thumbnails\Http;
+
+use ApiMedia\Thumbnails\InvalidRecipe;
+use ApiMedia\Thumbnails\MissingSource;
+use ApiMedia\Thumbnails\SourceAccessDenied;
+use ApiMedia\Thumbnails\SourceImage;
+use Illuminate\Support\Facades\Config;
+use Illuminate\Support\Facades\Gate;
+use Spatie\MediaLibrary\MediaCollections\Models\Media;
+
+/** @internal */
+final class SourceResolver
+{
+    private const ABILITY = 'thumbnails.view';
+
+    /** @return array{SourceImage,bool} */
+    public function resolve(string $selector, string $value): array
+    {
+        if ($selector === 'media') {
+            $media = $this->findMedia($value);
+            $this->authorize($media, null);
+
+            return [SourceImage::from($media, http: true), true];
+        }
+
+        if (! str_starts_with($value, '/') || strpbrk($value, '\\%?#:') !== false || preg_match('/\p{C}/u', $value) !== 0
+            || array_intersect(['', '.', '..'], explode('/', substr($value, 1))) !== []) {
+            throw new InvalidRecipe('Expected an unambiguous path from the site root.');
+        }
+
+        $mapping = $this->matchingPath($value);
+        if ($mapping === null) {
+            throw new MissingSource('No thumbnail source namespace matches this path.');
+        }
+        [$path, $disk, $private] = $mapping;
+        if ($private) {
+            $this->authorize($path, $disk);
+        }
+
+        return [SourceImage::from($path, $disk, http: true), $private];
+    }
+
+    private function findMedia(string $value): Media
+    {
+        $class = config('media-library.media_model', Media::class);
+        $model = is_string($class) && is_a($class, Media::class, true) ? new $class : null;
+        if ($model?->getKeyType() === 'string') {
+            if (! preg_match('/\A[a-z0-9][a-z0-9._-]{0,127}\z/i', $value)) {
+                throw new InvalidRecipe('Expected a media identifier.');
+            }
+            $id = $value;
+        } else {
+            $id = filter_var($value, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+            if ($id === false || (string) $id !== $value) {
+                throw new InvalidRecipe('Expected a positive media ID.');
+            }
+        }
+
+        return $model?->newQuery()->find($id) ?? throw new MissingSource('Media does not exist.');
+    }
+
+    /** @return ?array{string,string,bool} */
+    private function matchingPath(string $value): ?array
+    {
+        $length = -1;
+        $mapping = null;
+        foreach ([true, false] as $private) {
+            $paths = Config::array($private ? 'thumbnails.http.protected_paths' : 'thumbnails.http.public_paths');
+            foreach ($paths as $prefix => $disk) {
+                $prefix = rtrim($prefix, '/');
+                if (strlen($prefix) <= $length || ($value !== $prefix && ! str_starts_with($value, $prefix.'/'))) {
+                    continue;
+                }
+                $length = strlen($prefix);
+                $mapping = $value === $prefix ? null : [substr($value, $length + 1), $disk, $private];
+            }
+        }
+
+        return $mapping;
+    }
+
+    private function authorize(string|Media $source, ?string $disk): void
+    {
+        if (! Gate::has(self::ABILITY) || ! Gate::allows(self::ABILITY, [$source, $disk])) {
+            throw new SourceAccessDenied('The thumbnail source is not authorized.');
+        }
+    }
+}

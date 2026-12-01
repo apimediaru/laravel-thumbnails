@@ -63,6 +63,21 @@ final readonly class ThumbnailTarget
         return [$this->private, $this->isLocal() ? 'local' : $this->bucket(), $this->location()];
     }
 
+    /** @param  array{'local',string}|array{'s3'|'disk',string,string}  $identity */
+    public function containsSource(array $identity): bool
+    {
+        if ($this->isLocal() && $identity[0] === 'local') {
+            return ThumbnailFiles::contains($this->location(), $identity[1]);
+        }
+        if ($this->disk instanceof AwsS3V3Adapter && $identity[0] === 's3' && $this->disk->getConfig()['bucket'] === $identity[1]) {
+            $directory = $this->location();
+
+            return $directory === '' || $identity[2] === $directory || str_starts_with($identity[2], $directory.'/');
+        }
+
+        return false;
+    }
+
     public function file(string $variant, string $format): StoredThumbnail
     {
         return new StoredThumbnail($this->disk, $this->path($variant, $format), $format, $this->private);

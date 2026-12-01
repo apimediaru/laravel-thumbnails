@@ -83,7 +83,7 @@ final readonly class ThumbnailStore
                             return $target->file($variant, $format);
                         },
                     );
-                }, requirePublic: ! $private);
+                }, requirePublic: ! $private, limits: $limits);
             } catch (InvalidRecipe|VariantLimitExceeded $failure) {
                 throw $failure;
             } catch (Throwable $failure) {
