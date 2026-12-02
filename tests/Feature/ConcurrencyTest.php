@@ -13,12 +13,12 @@ it('allows one publication when two independent thumbnail processes compete', fu
     $worker = <<<'PHP_WORKER'
         require 'vendor/autoload.php';
 
-        use ApiMedia\Thumbnails\Internal\Rendering\ImageRenderer;
-        use ApiMedia\Thumbnails\Internal\Rendering\Recipe;
-        use ApiMedia\Thumbnails\Internal\Rendering\RenderLimits;
-        use ApiMedia\Thumbnails\Internal\Storage\SourceImage;
-        use ApiMedia\Thumbnails\Internal\Storage\ThumbnailStore;
-        use ApiMedia\Thumbnails\Internal\Storage\VariantLimitExceeded;
+        use ApiMedia\Thumbnails\Rendering\ImageRenderer;
+        use ApiMedia\Thumbnails\Rendering\Recipe;
+        use ApiMedia\Thumbnails\Rendering\RenderLimits;
+        use ApiMedia\Thumbnails\Storage\SourceImage;
+        use ApiMedia\Thumbnails\Storage\ThumbnailStore;
+        use ApiMedia\Thumbnails\Storage\VariantLimitExceeded;
         use Illuminate\Config\Repository;
         use Illuminate\Filesystem\FilesystemServiceProvider;
         use Illuminate\Foundation\Application;

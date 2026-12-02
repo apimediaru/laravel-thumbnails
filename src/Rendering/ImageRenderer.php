@@ -1,10 +1,10 @@
 <?php
 
-namespace ApiMedia\Thumbnails\Internal\Rendering;
+namespace ApiMedia\Thumbnails\Rendering;
 
 use ApiMedia\Thumbnails\Format;
-use ApiMedia\Thumbnails\Internal\Storage\SourceImage;
 use ApiMedia\Thumbnails\InvalidRecipe;
+use ApiMedia\Thumbnails\Storage\SourceImage;
 use Closure;
 use GdImage;
 use RuntimeException;

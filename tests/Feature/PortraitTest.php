@@ -1,8 +1,8 @@
 <?php
 
 use ApiMedia\Thumbnails\Format;
-use ApiMedia\Thumbnails\Internal\Storage\MissingSource;
 use ApiMedia\Thumbnails\Position;
+use ApiMedia\Thumbnails\Storage\MissingSource;
 use ApiMedia\Thumbnails\Tests\Support\PortraitFixture;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\Exceptions;

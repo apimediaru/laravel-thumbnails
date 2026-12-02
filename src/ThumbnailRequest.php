@@ -2,10 +2,10 @@
 
 namespace ApiMedia\Thumbnails;
 
-use ApiMedia\Thumbnails\Internal\Rendering\ImageRenderer;
-use ApiMedia\Thumbnails\Internal\Rendering\Recipe;
-use ApiMedia\Thumbnails\Internal\Storage\SourceImage;
-use ApiMedia\Thumbnails\Internal\Storage\ThumbnailStore;
+use ApiMedia\Thumbnails\Rendering\ImageRenderer;
+use ApiMedia\Thumbnails\Rendering\Recipe;
+use ApiMedia\Thumbnails\Storage\SourceImage;
+use ApiMedia\Thumbnails\Storage\ThumbnailStore;
 use Closure;
 use Spatie\MediaLibrary\MediaCollections\Models\Media;
 use Stringable;

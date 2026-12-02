@@ -1,9 +1,9 @@
 <?php
 
-namespace ApiMedia\Thumbnails\Internal\Storage;
+namespace ApiMedia\Thumbnails\Storage;
 
-use ApiMedia\Thumbnails\Internal\Rendering\RenderLimits;
 use ApiMedia\Thumbnails\InvalidRecipe;
+use ApiMedia\Thumbnails\Rendering\RenderLimits;
 use Closure;
 use Illuminate\Filesystem\AwsS3V3Adapter;
 use Illuminate\Filesystem\FilesystemAdapter;

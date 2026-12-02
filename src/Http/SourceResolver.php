@@ -2,10 +2,10 @@
 
 namespace ApiMedia\Thumbnails\Http;
 
-use ApiMedia\Thumbnails\Internal\Storage\MissingSource;
-use ApiMedia\Thumbnails\Internal\Storage\SourceAccessDenied;
-use ApiMedia\Thumbnails\Internal\Storage\SourceImage;
 use ApiMedia\Thumbnails\InvalidRecipe;
+use ApiMedia\Thumbnails\Storage\MissingSource;
+use ApiMedia\Thumbnails\Storage\SourceAccessDenied;
+use ApiMedia\Thumbnails\Storage\SourceImage;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Gate;

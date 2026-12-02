@@ -1,8 +1,8 @@
 <?php
 
-use ApiMedia\Thumbnails\Internal\Rendering\Recipe;
-use ApiMedia\Thumbnails\Internal\Storage\SourceImage;
-use ApiMedia\Thumbnails\Internal\Storage\ThumbnailStore;
+use ApiMedia\Thumbnails\Rendering\Recipe;
+use ApiMedia\Thumbnails\Storage\SourceImage;
+use ApiMedia\Thumbnails\Storage\ThumbnailStore;
 use ApiMedia\Thumbnails\Tests\Support\PortraitFixture;
 use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Filesystem\LocalFilesystemAdapter;

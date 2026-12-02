@@ -1,6 +1,6 @@
 <?php
 
-namespace ApiMedia\Thumbnails\Internal\Rendering;
+namespace ApiMedia\Thumbnails\Rendering;
 
 use ApiMedia\Thumbnails\InvalidRecipe;
 

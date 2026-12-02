@@ -1,10 +1,10 @@
 <?php
 
-namespace ApiMedia\Thumbnails\Internal\Storage;
+namespace ApiMedia\Thumbnails\Storage;
 
-use ApiMedia\Thumbnails\Internal\Rendering\ImageRenderer;
-use ApiMedia\Thumbnails\Internal\Rendering\RenderLimits;
 use ApiMedia\Thumbnails\InvalidRecipe;
+use ApiMedia\Thumbnails\Rendering\ImageRenderer;
+use ApiMedia\Thumbnails\Rendering\RenderLimits;
 use RuntimeException;
 use Throwable;
 

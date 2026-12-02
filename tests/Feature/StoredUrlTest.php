@@ -1,11 +1,11 @@
 <?php
 
-use ApiMedia\Thumbnails\Internal\Rendering\ImageRenderer;
-use ApiMedia\Thumbnails\Internal\Rendering\Recipe;
-use ApiMedia\Thumbnails\Internal\Rendering\RenderLimits;
-use ApiMedia\Thumbnails\Internal\Storage\SourceImage;
-use ApiMedia\Thumbnails\Internal\Storage\ThumbnailStore;
 use ApiMedia\Thumbnails\InvalidRecipe;
+use ApiMedia\Thumbnails\Rendering\ImageRenderer;
+use ApiMedia\Thumbnails\Rendering\Recipe;
+use ApiMedia\Thumbnails\Rendering\RenderLimits;
+use ApiMedia\Thumbnails\Storage\SourceImage;
+use ApiMedia\Thumbnails\Storage\ThumbnailStore;
 use ApiMedia\Thumbnails\Tests\Support\PortraitFixture;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\Exceptions;

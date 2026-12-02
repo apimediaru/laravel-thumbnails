@@ -1,6 +1,6 @@
 <?php
 
-namespace ApiMedia\Thumbnails\Internal\Storage;
+namespace ApiMedia\Thumbnails\Storage;
 
 use Illuminate\Filesystem\FilesystemAdapter;
 use LogicException;
