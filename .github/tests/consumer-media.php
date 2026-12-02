@@ -1,7 +1,7 @@
 <?php
 
 use ApiMedia\Thumbnails\Http\SourceResolver;
-use ApiMedia\Thumbnails\MissingSource;
+use ApiMedia\Thumbnails\Internal\Storage\MissingSource;
 use App\Models\User;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;

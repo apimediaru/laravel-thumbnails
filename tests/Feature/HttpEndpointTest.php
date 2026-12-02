@@ -2,12 +2,12 @@
 
 namespace ApiMedia\Thumbnails\Tests\Feature;
 
-use ApiMedia\Thumbnails\ImageRenderer;
-use ApiMedia\Thumbnails\Recipe;
-use ApiMedia\Thumbnails\SourceImage;
+use ApiMedia\Thumbnails\Internal\Rendering\ImageRenderer;
+use ApiMedia\Thumbnails\Internal\Rendering\Recipe;
+use ApiMedia\Thumbnails\Internal\Storage\SourceImage;
+use ApiMedia\Thumbnails\Internal\Storage\ThumbnailStore;
 use ApiMedia\Thumbnails\Tests\Support\PortraitFixture;
 use ApiMedia\Thumbnails\Tests\TestCase;
-use ApiMedia\Thumbnails\ThumbnailStore;
 use Illuminate\Auth\GenericUser;
 use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Support\Facades\Exceptions;

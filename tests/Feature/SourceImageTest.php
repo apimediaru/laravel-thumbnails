@@ -1,9 +1,9 @@
 <?php
 
-use ApiMedia\Thumbnails\Recipe;
-use ApiMedia\Thumbnails\SourceImage;
+use ApiMedia\Thumbnails\Internal\Rendering\Recipe;
+use ApiMedia\Thumbnails\Internal\Storage\SourceImage;
+use ApiMedia\Thumbnails\Internal\Storage\ThumbnailStore;
 use ApiMedia\Thumbnails\Tests\Support\PortraitFixture;
-use ApiMedia\Thumbnails\ThumbnailStore;
 use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Filesystem\LocalFilesystemAdapter;
 use Illuminate\Support\Facades\Exceptions;

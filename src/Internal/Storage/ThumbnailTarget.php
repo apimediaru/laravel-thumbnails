@@ -1,8 +1,7 @@
 <?php
 
-namespace ApiMedia\Thumbnails;
+namespace ApiMedia\Thumbnails\Internal\Storage;
 
-use ApiMedia\Thumbnails\Internal\Storage\ThumbnailFiles;
 use Illuminate\Filesystem\AwsS3V3Adapter;
 use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Support\Facades\Storage;

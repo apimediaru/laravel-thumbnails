@@ -1,6 +1,9 @@
 <?php
 
-namespace ApiMedia\Thumbnails;
+namespace ApiMedia\Thumbnails\Internal\Rendering;
+
+use ApiMedia\Thumbnails\InvalidRecipe;
+use ApiMedia\Thumbnails\Position;
 
 /** @internal Normalizes both PHP and HTTP inputs before checking source-dependent bounds. */
 final class Recipe

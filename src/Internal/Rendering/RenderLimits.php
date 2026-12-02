@@ -1,6 +1,8 @@
 <?php
 
-namespace ApiMedia\Thumbnails;
+namespace ApiMedia\Thumbnails\Internal\Rendering;
+
+use ApiMedia\Thumbnails\InvalidRecipe;
 
 /** @internal Check bounds before allocating the decoder, intermediate and output surfaces. */
 final readonly class RenderLimits

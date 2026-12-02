@@ -1,6 +1,6 @@
 <?php
 
-use ApiMedia\Thumbnails\ThumbnailTarget;
+use ApiMedia\Thumbnails\Internal\Storage\ThumbnailTarget;
 use App\Models\User;
 use Aws\Command;
 use Aws\Exception\AwsException;

@@ -1,6 +1,8 @@
 <?php
 
-namespace ApiMedia\Thumbnails;
+namespace ApiMedia\Thumbnails\Internal\Rendering;
+
+use ApiMedia\Thumbnails\InvalidRecipe;
 
 /** @internal Plan the same checked dimensions for preflight and rendering. */
 final readonly class ImageGeometry

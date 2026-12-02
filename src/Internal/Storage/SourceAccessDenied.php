@@ -1,6 +1,6 @@
 <?php
 
-namespace ApiMedia\Thumbnails;
+namespace ApiMedia\Thumbnails\Internal\Storage;
 
 use RuntimeException;
 

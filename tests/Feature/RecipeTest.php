@@ -1,7 +1,7 @@
 <?php
 
+use ApiMedia\Thumbnails\Internal\Rendering\Recipe;
 use ApiMedia\Thumbnails\InvalidRecipe;
-use ApiMedia\Thumbnails\Recipe;
 
 it('canonicalizes aliases, scalar types, focus anchors and neutral operations before hashing', function (): void {
     $expected = ['fit' => 'cover', 'focus' => [50.0, 0.0], 'format' => 'webp', 'h' => 3, 'quality' => 80, 'w' => 2];

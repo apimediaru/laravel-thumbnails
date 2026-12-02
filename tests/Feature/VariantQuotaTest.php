@@ -1,11 +1,11 @@
 <?php
 
+use ApiMedia\Thumbnails\Internal\Rendering\Recipe;
+use ApiMedia\Thumbnails\Internal\Storage\SourceImage;
+use ApiMedia\Thumbnails\Internal\Storage\ThumbnailStore;
+use ApiMedia\Thumbnails\Internal\Storage\VariantLimitExceeded;
 use ApiMedia\Thumbnails\InvalidRecipe;
-use ApiMedia\Thumbnails\Recipe;
-use ApiMedia\Thumbnails\SourceImage;
 use ApiMedia\Thumbnails\Tests\Support\PortraitFixture;
-use ApiMedia\Thumbnails\ThumbnailStore;
-use ApiMedia\Thumbnails\VariantLimitExceeded;
 use Illuminate\Support\Facades\File;
 
 beforeEach(function (): void {

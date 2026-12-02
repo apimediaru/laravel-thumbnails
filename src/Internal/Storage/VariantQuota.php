@@ -1,8 +1,7 @@
 <?php
 
-namespace ApiMedia\Thumbnails;
+namespace ApiMedia\Thumbnails\Internal\Storage;
 
-use ApiMedia\Thumbnails\Internal\Storage\ThumbnailFiles;
 use Closure;
 use RuntimeException;
 use Throwable;
