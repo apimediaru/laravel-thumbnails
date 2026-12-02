@@ -1,4 +1,4 @@
-@use('ApiMedia\Thumbnails\Position')
+@use('ApiMedia\Thumbnails\Enums\Position')
 <!doctype html>
 <html lang="ru">
 <head>

@@ -2,7 +2,7 @@
 
 namespace ApiMedia\Thumbnails\Rendering;
 
-use ApiMedia\Thumbnails\InvalidRecipe;
+use ApiMedia\Thumbnails\Exceptions\InvalidRecipe;
 
 /** @internal Check bounds before allocating the decoder, intermediate and output surfaces. */
 final readonly class RenderLimits

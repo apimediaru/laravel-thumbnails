@@ -1,12 +1,12 @@
 <?php
 
-use ApiMedia\Thumbnails\Axis;
-use ApiMedia\Thumbnails\Focus;
-use ApiMedia\Thumbnails\Format;
-use ApiMedia\Thumbnails\Position;
-use ApiMedia\Thumbnails\Rotation;
+use ApiMedia\Thumbnails\Enums\Axis;
+use ApiMedia\Thumbnails\Enums\Format;
+use ApiMedia\Thumbnails\Enums\Position;
+use ApiMedia\Thumbnails\Enums\Rotation;
 use ApiMedia\Thumbnails\ThumbnailRequest;
 use ApiMedia\Thumbnails\Thumbnails;
+use ApiMedia\Thumbnails\ValueObjects\Focus;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Exceptions;

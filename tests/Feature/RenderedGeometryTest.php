@@ -1,11 +1,11 @@
 <?php
 
-use ApiMedia\Thumbnails\Axis;
-use ApiMedia\Thumbnails\Focus;
-use ApiMedia\Thumbnails\Format;
-use ApiMedia\Thumbnails\InvalidRecipe;
-use ApiMedia\Thumbnails\Position;
-use ApiMedia\Thumbnails\Rotation;
+use ApiMedia\Thumbnails\Enums\Axis;
+use ApiMedia\Thumbnails\Enums\Format;
+use ApiMedia\Thumbnails\Enums\Position;
+use ApiMedia\Thumbnails\Enums\Rotation;
+use ApiMedia\Thumbnails\Exceptions\InvalidRecipe;
+use ApiMedia\Thumbnails\ValueObjects\Focus;
 
 beforeEach(function (): void {
     $this->gridSource = tempnam(sys_get_temp_dir(), 'geometry-grid-');

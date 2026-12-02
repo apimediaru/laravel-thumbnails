@@ -2,7 +2,10 @@
 
 namespace ApiMedia\Thumbnails\Storage;
 
-use ApiMedia\Thumbnails\InvalidRecipe;
+use ApiMedia\Thumbnails\Exceptions\InvalidRecipe;
+use ApiMedia\Thumbnails\Exceptions\MissingSource;
+use ApiMedia\Thumbnails\Exceptions\SourceAccessDenied;
+use ApiMedia\Thumbnails\Exceptions\VariantLimitExceeded;
 use ApiMedia\Thumbnails\Rendering\ImageRenderer;
 use ApiMedia\Thumbnails\Rendering\RenderLimits;
 use RuntimeException;

@@ -2,13 +2,13 @@
 
 namespace ApiMedia\Thumbnails\Http;
 
-use ApiMedia\Thumbnails\InvalidRecipe;
+use ApiMedia\Thumbnails\Exceptions\InvalidRecipe;
+use ApiMedia\Thumbnails\Exceptions\MissingSource;
+use ApiMedia\Thumbnails\Exceptions\SourceAccessDenied;
+use ApiMedia\Thumbnails\Exceptions\VariantLimitExceeded;
 use ApiMedia\Thumbnails\Rendering\Recipe;
 use ApiMedia\Thumbnails\Rendering\RenderLimits;
-use ApiMedia\Thumbnails\Storage\MissingSource;
-use ApiMedia\Thumbnails\Storage\SourceAccessDenied;
 use ApiMedia\Thumbnails\Storage\ThumbnailStore;
-use ApiMedia\Thumbnails\Storage\VariantLimitExceeded;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Cache\RateLimiter;
 use Illuminate\Contracts\Cache\LockProvider;

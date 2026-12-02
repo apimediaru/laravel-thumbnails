@@ -7,7 +7,7 @@ Laravel автоматически регистрирует провайдер �
 ## Обложка в Blade и PHP
 
 ```blade
-@use('ApiMedia\Thumbnails\Position')
+@use('ApiMedia\Thumbnails\Enums\Position')
 
 @if ($url = thumb($article->cover?->path)->cover(200, 300, Position::Top, upscale: true)->url())
     <img src="{{ $url }}" width="200" height="300" alt="">
@@ -19,7 +19,7 @@ Laravel автоматически регистрирует провайдер �
 Fluent-вызов и строка выше создают один вариант. Для DI используйте `ApiMedia\Thumbnails\Thumbnails` и метод `for()`. Именованный аргумент `disk:` указывает диск оригинала. `thumb($media)` использует диск и путь оригинала, вычисленный Media Library.
 
 ```php
-use ApiMedia\Thumbnails\Format;
+use ApiMedia\Thumbnails\Enums\Format;
 
 $photo = thumb('catalog/42.jpg', disk: 'catalog');
 $previewUrl = $photo->width(320)->url();                 // Сохранённая копия.

@@ -2,7 +2,7 @@
 
 namespace ApiMedia\Thumbnails\Rendering;
 
-use ApiMedia\Thumbnails\InvalidRecipe;
+use ApiMedia\Thumbnails\Exceptions\InvalidRecipe;
 
 /** @internal Plan the same checked dimensions for preflight and rendering. */
 final readonly class ImageGeometry

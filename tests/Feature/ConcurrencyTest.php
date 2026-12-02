@@ -18,7 +18,7 @@ it('allows one publication when two independent thumbnail processes compete', fu
         use ApiMedia\Thumbnails\Rendering\RenderLimits;
         use ApiMedia\Thumbnails\Storage\SourceImage;
         use ApiMedia\Thumbnails\Storage\ThumbnailStore;
-        use ApiMedia\Thumbnails\Storage\VariantLimitExceeded;
+        use ApiMedia\Thumbnails\Exceptions\VariantLimitExceeded;
         use Illuminate\Config\Repository;
         use Illuminate\Filesystem\FilesystemServiceProvider;
         use Illuminate\Foundation\Application;

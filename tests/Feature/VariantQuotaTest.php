@@ -1,10 +1,10 @@
 <?php
 
-use ApiMedia\Thumbnails\InvalidRecipe;
+use ApiMedia\Thumbnails\Exceptions\InvalidRecipe;
+use ApiMedia\Thumbnails\Exceptions\VariantLimitExceeded;
 use ApiMedia\Thumbnails\Rendering\Recipe;
 use ApiMedia\Thumbnails\Storage\SourceImage;
 use ApiMedia\Thumbnails\Storage\ThumbnailStore;
-use ApiMedia\Thumbnails\Storage\VariantLimitExceeded;
 use ApiMedia\Thumbnails\Tests\Support\PortraitFixture;
 use Illuminate\Support\Facades\File;
 

@@ -2,8 +2,8 @@
 
 namespace ApiMedia\Thumbnails\Rendering;
 
-use ApiMedia\Thumbnails\Format;
-use ApiMedia\Thumbnails\InvalidRecipe;
+use ApiMedia\Thumbnails\Enums\Format;
+use ApiMedia\Thumbnails\Exceptions\InvalidRecipe;
 use ApiMedia\Thumbnails\Storage\SourceImage;
 use Closure;
 use GdImage;

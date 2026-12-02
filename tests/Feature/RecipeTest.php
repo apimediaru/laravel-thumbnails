@@ -1,6 +1,6 @@
 <?php
 
-use ApiMedia\Thumbnails\InvalidRecipe;
+use ApiMedia\Thumbnails\Exceptions\InvalidRecipe;
 use ApiMedia\Thumbnails\Rendering\Recipe;
 
 it('canonicalizes aliases, scalar types, focus anchors and neutral operations before hashing', function (): void {

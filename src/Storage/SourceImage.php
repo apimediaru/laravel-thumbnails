@@ -2,7 +2,9 @@
 
 namespace ApiMedia\Thumbnails\Storage;
 
-use ApiMedia\Thumbnails\InvalidRecipe;
+use ApiMedia\Thumbnails\Exceptions\InvalidRecipe;
+use ApiMedia\Thumbnails\Exceptions\MissingSource;
+use ApiMedia\Thumbnails\Exceptions\SourceAccessDenied;
 use ApiMedia\Thumbnails\Rendering\RenderLimits;
 use Closure;
 use Illuminate\Filesystem\AwsS3V3Adapter;

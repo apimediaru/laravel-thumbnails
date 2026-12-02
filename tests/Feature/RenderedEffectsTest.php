@@ -1,9 +1,9 @@
 <?php
 
-use ApiMedia\Thumbnails\Format;
-use ApiMedia\Thumbnails\InvalidRecipe;
-use ApiMedia\Thumbnails\Position;
-use ApiMedia\Thumbnails\Rotation;
+use ApiMedia\Thumbnails\Enums\Format;
+use ApiMedia\Thumbnails\Enums\Position;
+use ApiMedia\Thumbnails\Enums\Rotation;
+use ApiMedia\Thumbnails\Exceptions\InvalidRecipe;
 
 beforeEach(function (): void {
     $this->effectDirectory = sys_get_temp_dir().'/thumbnail-effects-'.bin2hex(random_bytes(8));

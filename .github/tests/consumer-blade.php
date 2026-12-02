@@ -1,6 +1,6 @@
 <?php
 
-use ApiMedia\Thumbnails\Format;
+use ApiMedia\Thumbnails\Enums\Format;
 use Illuminate\Contracts\Console\Kernel as ConsoleKernel;
 use Illuminate\Contracts\Http\Kernel;
 use Illuminate\Http\Request;

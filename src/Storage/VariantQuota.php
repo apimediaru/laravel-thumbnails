@@ -2,6 +2,7 @@
 
 namespace ApiMedia\Thumbnails\Storage;
 
+use ApiMedia\Thumbnails\Exceptions\VariantLimitExceeded;
 use Closure;
 use RuntimeException;
 use Throwable;

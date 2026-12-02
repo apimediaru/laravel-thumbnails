@@ -2,8 +2,8 @@
 
 namespace ApiMedia\Thumbnails\Rendering;
 
-use ApiMedia\Thumbnails\InvalidRecipe;
-use ApiMedia\Thumbnails\Position;
+use ApiMedia\Thumbnails\Enums\Position;
+use ApiMedia\Thumbnails\Exceptions\InvalidRecipe;
 
 /** @internal Normalizes both PHP and HTTP inputs before checking source-dependent bounds. */
 final class Recipe

@@ -2,10 +2,16 @@
 
 namespace ApiMedia\Thumbnails;
 
+use ApiMedia\Thumbnails\Enums\Axis;
+use ApiMedia\Thumbnails\Enums\Format;
+use ApiMedia\Thumbnails\Enums\Position;
+use ApiMedia\Thumbnails\Enums\Rotation;
+use ApiMedia\Thumbnails\Exceptions\InvalidRecipe;
 use ApiMedia\Thumbnails\Rendering\ImageRenderer;
 use ApiMedia\Thumbnails\Rendering\Recipe;
 use ApiMedia\Thumbnails\Storage\SourceImage;
 use ApiMedia\Thumbnails\Storage\ThumbnailStore;
+use ApiMedia\Thumbnails\ValueObjects\Focus;
 use Closure;
 use Spatie\MediaLibrary\MediaCollections\Models\Media;
 use Stringable;

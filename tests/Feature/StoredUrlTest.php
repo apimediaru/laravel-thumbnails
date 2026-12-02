@@ -1,6 +1,6 @@
 <?php
 
-use ApiMedia\Thumbnails\InvalidRecipe;
+use ApiMedia\Thumbnails\Exceptions\InvalidRecipe;
 use ApiMedia\Thumbnails\Rendering\ImageRenderer;
 use ApiMedia\Thumbnails\Rendering\Recipe;
 use ApiMedia\Thumbnails\Rendering\RenderLimits;
