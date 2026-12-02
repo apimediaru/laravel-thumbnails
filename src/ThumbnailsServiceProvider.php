@@ -22,11 +22,7 @@ final class ThumbnailsServiceProvider extends PackageTools\PackageServiceProvide
 
     public function packageBooted(): void
     {
-        if (config('thumbnails.http.enabled') === true && ! $this->app->routesAreCached()) {
-            Route::get('/thumbnails', ThumbnailController::class)
-                ->middleware(config('thumbnails.http.middleware'))
-                ->name('thumbnails.show');
-        }
+        $this->registerRoutes();
     }
 
     public function configurePackage(PackageTools\Package $package): void
@@ -34,5 +30,14 @@ final class ThumbnailsServiceProvider extends PackageTools\PackageServiceProvide
         $package
             ->name(self::NAME)
             ->hasConfigFile(self::NAME);
+    }
+
+    private function registerRoutes(): void
+    {
+        if (config('thumbnails.http.enabled') === true && ! $this->app->routesAreCached()) {
+            Route::get('/thumbnails', ThumbnailController::class)
+                ->middleware(config('thumbnails.http.middleware'))
+                ->name('thumbnails.show');
+        }
     }
 }
