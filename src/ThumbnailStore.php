@@ -2,6 +2,7 @@
 
 namespace ApiMedia\Thumbnails;
 
+use ApiMedia\Thumbnails\Internal\Storage\ThumbnailFiles;
 use RuntimeException;
 use Throwable;
 
